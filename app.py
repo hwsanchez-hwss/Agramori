@@ -18,7 +18,9 @@ import math
 from citricos import (CONTEOS, NOMBRES, OPCIONES_MUESTREO, PARAMETROS, SI_NO, TABLAS_CITRICOS, calcular_visita,
                       guardar_visita, importar_jp_citrus, parametros_finca, parametros_lote, resumen_visitas)
 from costos import calcular_costos_mes, personas_sin_nomina, rango_mes
-from reglas import actividades_permitidas, clave_correcta, resolver_costeo
+from mapas import (TABLAS_MAPAS, area_ha, cargar_poligonos, guardar_poligonos, guardar_recorrido, leer_kmz,
+                   trazo_df)
+from reglas import actividades_permitidas, clave_correcta, resolver_costeo, sin_tildes
 
 st.set_page_config(page_title="AGRAMORI", page_icon="🌱", layout="wide")
 
@@ -55,7 +57,7 @@ def con_finca(cod_finca):
     con = conectar_desde_secretos(st.secrets, "fincas", cod_finca)
     marca = f"finca_ok_{cod_finca}"
     if marca not in st.session_state:  # agrega tablas nuevas si la base es de una versión anterior
-        crear_tablas(con, TABLAS_FINCA + TABLAS_CITRICOS)
+        crear_tablas(con, TABLAS_FINCA + TABLAS_CITRICOS + TABLAS_MAPAS)
         st.session_state[marca] = True
     return con
 
@@ -789,6 +791,269 @@ def cit_importar(con, cod_finca, lotes):
 
 
 # ======================================================================
+# Pantalla: Mapa (lotes y recorridos GPS)
+# ======================================================================
+SATELITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+ESCALA = [(0.0, "#E8F5E9"), (0.5, "#66BB6A"), (1.0, "#1B5E20")]
+
+
+def _figura_mapa(pol, satelite, alto=560):
+    import plotly.graph_objects as go
+    fig = go.Figure()
+    lon0, lat0 = pol["lon"].mean(), pol["lat"].mean()
+    ext = max(pol["lon"].max() - pol["lon"].min(), pol["lat"].max() - pol["lat"].min(), 1e-4)
+    zoom = max(min(15.8 - math.log2(ext / 0.004), 18), 10)
+    capas = [dict(below="traces", sourcetype="raster", source=[SATELITE])] if satelite else []
+    fig.update_layout(map=dict(style="white-bg", center=dict(lon=lon0, lat=lat0), zoom=zoom, layers=capas),
+                      height=alto, margin=dict(l=0, r=0, t=0, b=0), legend=dict(orientation="h", y=0.01, x=0.01,
+                                                                              bgcolor="rgba(255,255,255,.8)"))
+    return fig
+
+
+def _color_valor(v, vmin, vmax):
+    if v is None or pd.isna(v):
+        return "#BDBDBD"
+    f = 0.0 if vmax <= vmin else (v - vmin) / (vmax - vmin)
+    # verde claro → verde oscuro
+    a, b = (232, 245, 233), (27, 94, 32)
+    return "#%02X%02X%02X" % tuple(int(a[k] + (b[k] - a[k]) * f) for k in range(3))
+
+
+def _dibujar_lotes(fig, pol, colores, textos):
+    import plotly.graph_objects as go
+    for (lote, parte), g in pol.groupby(["ubicacion", "parte"]):
+        g = g.sort_values("orden")
+        c = colores.get(lote, "#BDBDBD")
+        fig.add_trace(go.Scattermap(lon=g["lon"], lat=g["lat"], fill="toself", mode="lines", fillcolor=c + "B3",
+                                    line=dict(color="#263238", width=1.5), name=lote, showlegend=False,
+                                    text=textos.get(lote, lote), hoverinfo="text"))
+    cen = pol.groupby("ubicacion")[["lon", "lat"]].mean().reset_index()
+    fig.add_trace(go.Scattermap(lon=cen["lon"], lat=cen["lat"], mode="text", text=cen["ubicacion"],
+                                textfont=dict(size=12, color="#111"), hoverinfo="skip", showlegend=False))
+
+
+def pantalla_mapa(cod_finca):
+    con = con_finca(cod_finca)
+    rol = st.session_state["rol"]
+    nombres = ["Lotes", "Recorridos"]
+    if rol in ("ADMIN", "ASESOR", "SUPERVISOR"):
+        nombres.append("Subir recorridos")
+    if rol in ("ADMIN", "ASESOR"):
+        nombres.append("Cargar mapa de lotes")
+    pant = {"Lotes": mapa_lotes, "Recorridos": mapa_recorridos, "Subir recorridos": mapa_subir_gpx,
+            "Cargar mapa de lotes": mapa_cargar_kmz}
+    for n, t in zip(nombres, st.tabs(nombres)):
+        with t:
+            pant[n](con, cod_finca)
+
+
+def mapa_lotes(con, cod_finca):
+    pol = cargar_poligonos(con)
+    if pol.empty:
+        st.info("Esta finca todavía no tiene el mapa de sus lotes. Cárgalo en la pestaña «Cargar mapa de lotes» (KMZ o KML de Google Earth).")
+        return
+    cat = catalogo()
+    c1, c2, c3, c4 = st.columns([1.3, 1, 1, 1.4])
+    opciones = ["Costo del mes", "Horas de una labor", "Días desde una labor"]
+    if not lotes_citricos(cod_finca).empty:
+        opciones.append("Semáforo ácaros (cítricos)")
+    ver = c1.selectbox("Colorear lotes por", opciones, key="mapa_ver")
+    hoy = date.today()
+    desde = c2.date_input("Desde", value=hoy.replace(day=1), format="DD/MM/YYYY", key="mapa_desde")
+    hasta = c3.date_input("Hasta", value=hoy, format="DD/MM/YYYY", key="mapa_hasta")
+    satelite = c4.toggle("Fondo satelital", value=False, key="mapa_sat")
+    reg = leer_sql(con, """SELECT r.fecha, r.ubicacion, r.cod, r.actividad, r.rubro, r.horas, r.cantidad, r.unidad,
+                                  r.producto, r.cant_producto, r.objetivo, p.nombre AS persona
+                           FROM registros r LEFT JOIN personal p ON p.persona_id = r.persona_id
+                           WHERE r.fecha >= ? AND r.fecha <= ?""", (desde.isoformat(), hasta.isoformat()))
+    colores, valores, leyenda = {}, {}, ""
+    lotes = sorted(pol["ubicacion"].unique())
+    if ver in ("Horas de una labor", "Días desde una labor"):
+        acts = cat["actividades"].sort_values("cod")
+        etiq = {int(r.cod): f"{int(r.cod)}-{r.actividad}" for r in acts.itertuples()}
+        cod = st.selectbox("Labor", list(etiq), format_func=etiq.get, key="mapa_labor",
+                           index=list(etiq).index(41) if 41 in etiq else 0)
+        if ver == "Horas de una labor":
+            h = reg[reg["cod"] == cod].groupby("ubicacion")["horas"].sum()
+            valores = {l: float(h.get(l, 0)) for l in lotes}
+            vmax = max(valores.values()) if valores else 0
+            colores = {l: (_color_valor(v, 0, vmax) if v > 0 else "#EEEEEE") for l, v in valores.items()}
+            leyenda = "Verde más oscuro = más horas en el periodo. Gris = no se hizo la labor."
+            textos = {l: f"{l}<br>{etiq[cod]}: {v:.1f} h" for l, v in valores.items()}
+        else:
+            ult = leer_sql(con, "SELECT ubicacion, MAX(fecha) AS f FROM registros WHERE cod = ? GROUP BY ubicacion", (cod,))
+            dias = {r.ubicacion: (hoy - pd.to_datetime(r.f).date()).days for r in ult.itertuples()}
+            colores = {l: ("#2E7D32" if dias.get(l, 999) <= 15 else "#F9A825" if dias.get(l, 999) <= 30 else "#C62828")
+                       for l in lotes}
+            leyenda = "Verde: hecha hace 15 días o menos · Amarillo: 16 a 30 días · Rojo: más de 30 días o nunca."
+            textos = {l: f"{l}<br>{etiq[cod]}: " + (f"hace {dias[l]} días" if l in dias else "nunca") for l in lotes}
+    elif ver == "Costo del mes":
+        df = calcular_costos_mes(con, desde.year, desde.month)
+        cst = df.groupby("ubicacion")["total"].sum() if not df.empty else pd.Series(dtype=float)
+        ub = config_finca(cod_finca)["ubicaciones"].set_index("ubicacion")
+        valores = {l: float(cst.get(l, 0)) for l in lotes}
+        vmax = max(valores.values()) if valores else 0
+        colores = {l: (_color_valor(v, 0, vmax) if v > 0 else "#EEEEEE") for l, v in valores.items()}
+        leyenda = f"Costo de {MESES[desde.month - 1]} {desde.year} (mes de la fecha «Desde»). Más oscuro = más costo."
+        textos = {}
+        for l, v in valores.items():
+            pl = pd.to_numeric(ub["n_plantas"].get(l), errors="coerce") if l in ub.index else None
+            textos[l] = f"{l}<br>{pesos(v)}" + (f"<br>{pesos(v / pl)} por planta" if pl and pl > 0 else "")
+    else:
+        res = resumen_visitas(con, None, hasta.isoformat())
+        ult = res.sort_values("fecha").groupby("ubicacion").tail(1).set_index("ubicacion") if not res.empty else pd.DataFrame()
+        colores = {l: COLOR_SEM.get(ult["sem_acaros"].get(l), "#BDBDBD") if not ult.empty else "#BDBDBD" for l in lotes}
+        leyenda = "Semáforo de ácaros de la última visita de monitoreo. Gris = sin visitas."
+        textos = {l: (f"{l}<br>Última visita {ult.loc[l, 'fecha']}<br>Umbral {ult.loc[l, 'umbral']:.2f} ({ult.loc[l, 'sem_acaros']})"
+                      if not ult.empty and l in ult.index else f"{l}<br>sin visitas") for l in lotes}
+
+    fig = _figura_mapa(pol, satelite)
+    _dibujar_lotes(fig, pol, colores, textos)
+    st.plotly_chart(fig, width="stretch", config={"scrollZoom": True})
+    st.caption(leyenda + "  Pasa el cursor (o toca en el celular) sobre un lote para ver su dato.")
+
+    st.markdown("##### Actividades de un lote")
+    lote = st.selectbox("Lote", lotes, index=None, placeholder="Escoge un lote", key="mapa_lote_det")
+    if lote:
+        d = reg[reg["ubicacion"] == lote]
+        a1, a2, a3 = st.columns(3)
+        a1.metric("Registros en el periodo", len(d))
+        a2.metric("Horas", f"{d['horas'].sum():,.1f}".replace(",", "."))
+        rec = leer_sql(con, """SELECT COALESCE(SUM(l.minutos),0) AS m FROM recorrido_lotes l JOIN recorridos r ON r.id = l.recorrido_id
+                               WHERE l.ubicacion = ? AND r.fecha >= ? AND r.fecha <= ?""", (lote, desde.isoformat(), hasta.isoformat()))
+        a3.metric("Minutos de recorrido GPS", f"{rec['m'][0]:,.0f}".replace(",", "."))
+        if d.empty:
+            st.caption("No hay labores registradas en este lote en el periodo.")
+        else:
+            res_lab = d.groupby(["cod", "actividad"], as_index=False).agg(veces=("fecha", "count"), horas=("horas", "sum"),
+                                                                           ultima=("fecha", "max"))
+            st.dataframe(res_lab.sort_values("ultima", ascending=False), hide_index=True, width="stretch")
+            st.dataframe(d.sort_values("fecha", ascending=False)[["fecha", "cod", "actividad", "persona", "horas", "cantidad",
+                                                                   "unidad", "producto", "cant_producto", "objetivo"]],
+                         hide_index=True, width="stretch")
+
+
+def mapa_recorridos(con, cod_finca):
+    import plotly.graph_objects as go
+    pol = cargar_poligonos(con)
+    hoy = date.today()
+    c1, c2, c3, c4 = st.columns([1, 1, 1.6, 1])
+    desde = c1.date_input("Desde", value=hoy - pd.Timedelta(days=7), format="DD/MM/YYYY", key="rec_desde")
+    hasta = c2.date_input("Hasta", value=hoy, format="DD/MM/YYYY", key="rec_hasta")
+    rec = leer_sql(con, "SELECT * FROM recorridos WHERE fecha >= ? AND fecha <= ? ORDER BY fecha, dispositivo",
+                   (desde.isoformat(), hasta.isoformat()))
+    if rec.empty:
+        st.info("No hay recorridos en esas fechas. Súbelos en la pestaña «Subir recorridos» (archivos GPX de GPSLogger).")
+        return
+    disp = c3.multiselect("Celulares", sorted(rec["dispositivo"].unique()), key="rec_disp")
+    satelite = c4.toggle("Fondo satelital", value=False, key="rec_sat")
+    if disp:
+        rec = rec[rec["dispositivo"].isin(disp)]
+    if pol.empty:
+        st.warning("Carga el mapa de lotes para ver los recorridos sobre los lotes.")
+        base = pd.concat([trazo_df(r.trazo, r.inicio)[["lon", "lat"]] for r in rec.itertuples()])
+        base["ubicacion"], base["parte"], base["orden"] = "", 0, range(len(base))
+        fig = _figura_mapa(base, satelite)
+    else:
+        fig = _figura_mapa(pol, satelite)
+        _dibujar_lotes(fig, pol, {l: "#C8E6C9" for l in pol["ubicacion"].unique()}, {})
+    paleta = ["#1565C0", "#C62828", "#6A1B9A", "#EF6C00", "#00838F", "#AD1457", "#283593", "#558B2F"]
+    color_disp = {d: paleta[i % len(paleta)] for i, d in enumerate(sorted(rec["dispositivo"].unique()))}
+    vistos = set()
+    for r in rec.itertuples():
+        t = trazo_df(r.trazo, r.inicio)
+        fig.add_trace(go.Scattermap(lon=t["lon"], lat=t["lat"], mode="lines", line=dict(width=3, color=color_disp[r.dispositivo]),
+                                    name=r.dispositivo, legendgroup=r.dispositivo, showlegend=r.dispositivo not in vistos,
+                                    text=[f"{r.dispositivo} · {x:%Y-%m-%d %H:%M}" for x in t["t"]], hoverinfo="text"))
+        vistos.add(r.dispositivo)
+    st.plotly_chart(fig, width="stretch", config={"scrollZoom": True})
+
+    st.markdown("##### Resumen por día y celular")
+    lot = leer_sql(con, f"SELECT * FROM recorrido_lotes WHERE recorrido_id IN ({','.join('?' * len(rec))})", rec["id"].tolist())
+    txt = lot.groupby("recorrido_id").apply(
+        lambda g: ", ".join(f"{u} {m:.0f} min" for u, m in zip(g["ubicacion"], g["minutos"])), include_groups=False) \
+        if not lot.empty else pd.Series(dtype=str)
+    tabla = rec[["id", "fecha", "dispositivo", "inicio", "fin", "km"]].copy()
+    tabla["horas"] = ((pd.to_datetime(tabla["fin"]) - pd.to_datetime(tabla["inicio"])).dt.total_seconds() / 3600).round(1)
+    tabla["inicio"] = pd.to_datetime(tabla["inicio"]).dt.strftime("%H:%M")
+    tabla["fin"] = pd.to_datetime(tabla["fin"]).dt.strftime("%H:%M")
+    tabla["lotes recorridos"] = tabla["id"].map(txt).fillna("fuera de los lotes")
+    st.dataframe(tabla.drop(columns="id"), hide_index=True, width="stretch")
+    if st.session_state["rol"] in ("ADMIN", "ASESOR"):
+        etq = {r.id: f"{r.fecha} · {r.dispositivo} · {r.km} km" for r in rec.itertuples()}
+        borrar = st.selectbox("Eliminar un recorrido subido por error", list(etq), format_func=etq.get, index=None, key="rec_del")
+        if borrar and st.button("Eliminar recorrido", key="rec_del_btn"):
+            con.execute("DELETE FROM recorrido_lotes WHERE recorrido_id = ?", (borrar,))
+            ejecutar(con, "DELETE FROM recorridos WHERE id = ?", (borrar,))
+            st.session_state["aviso"] = "Recorrido eliminado."
+            st.rerun()
+
+
+def mapa_subir_gpx(con, cod_finca):
+    st.markdown("Sube los archivos **GPX** que graba **GPSLogger** en cada celular (uno por día). "
+                "Pon el nombre del celular para saber de quién es cada recorrido.")
+    usados = leer_sql(con, "SELECT DISTINCT dispositivo FROM recorridos ORDER BY dispositivo")["dispositivo"].tolist()
+    c1, c2 = st.columns(2)
+    elegido = c1.selectbox("Celular", usados + ["(nuevo)"], index=len(usados), key="gpx_disp")
+    nombre = c2.text_input("Nombre del celular nuevo (ej. CELULAR 1, MONITOR, SUPERVISOR)", key="gpx_nuevo") \
+        if elegido == "(nuevo)" else elegido
+    v = st.session_state.get("v_gpx", 0)
+    archivos = st.file_uploader("Archivos GPX", type=["gpx"], accept_multiple_files=True, key=f"gpx_up_{v}")
+    if archivos and st.button("Subir recorridos", key="gpx_btn"):
+        nombre = (nombre or "").strip().upper()
+        if not nombre:
+            st.error("Escribe el nombre del celular.")
+            return
+        if cargar_poligonos(con).empty:
+            st.warning("Ojo: la finca aún no tiene mapa de lotes; se guardan los recorridos pero sin saber en qué lote estuvo.")
+        for a in archivos:
+            ya = leer_sql(con, "SELECT 1 FROM recorridos WHERE archivo = ? AND dispositivo = ?", (a.name, nombre))
+            if not ya.empty:
+                st.warning(f"{a.name}: ya estaba subido para {nombre}, no se repite.")
+                continue
+            try:
+                st.success(guardar_recorrido(con, a.getvalue(), nombre, a.name, st.session_state["usuario"]))
+            except Exception as e:
+                st.error(f"{a.name}: {e}")
+        st.session_state["v_gpx"] = v + 1
+
+
+def mapa_cargar_kmz(con, cod_finca):
+    st.markdown("Sube el mapa de los lotes exportado de **Google Earth** (KMZ o KML). "
+                "Luego indica a qué lote de la app corresponde cada polígono.")
+    up = st.file_uploader("Mapa de lotes (.kmz o .kml)", type=["kmz", "kml"], key="kmz_up")
+    if not up:
+        actual = cargar_poligonos(con)
+        if not actual.empty:
+            st.caption(f"Mapa actual: {actual['ubicacion'].nunique()} lotes con su forma.")
+        return
+    try:
+        pol = leer_kmz(up)
+    except Exception as e:
+        st.error(f"No pude leer el archivo: {e}")
+        return
+    ub = config_finca(cod_finca)["ubicaciones"]["ubicacion"].tolist()
+    nombres = list(dict.fromkeys(pol["nombre"]))
+    st.caption(f"El archivo trae {len(nombres)} polígonos.")
+    equivalencias = {}
+    import re
+    norm = lambda x: re.sub(r"0+(\d)", r"\1", sin_tildes(x).replace(" ", "").replace("-", "").replace("_", ""))
+    for n in nombres:
+        g = pol[pol["nombre"] == n]
+        sugerido = next((u for u in ub if norm(u) == norm(n)), "")
+        c1, c2 = st.columns([2, 2])
+        c1.markdown(f"**{n or '(sin nombre)'}** · {area_ha(g[g['parte'] == g['parte'].min()]):.2f} ha")
+        equivalencias[n] = c2.selectbox("Lote en la app", [""] + ub, index=([""] + ub).index(sugerido),
+                                        key=f"kmz_eq_{n}", label_visibility="collapsed",
+                                        format_func=lambda x: x or "— no usar —")
+    if st.button("💾 Guardar mapa", key="kmz_btn"):
+        try:
+            st.success(guardar_poligonos(con, pol, equivalencias))
+        except Exception as e:
+            st.error(str(e))
+
+
+# ======================================================================
 # Programa principal
 # ======================================================================
 if "usuario" not in st.session_state:
@@ -824,13 +1089,14 @@ if "aviso" in st.session_state:
     st.success(st.session_state.pop("aviso"))
 # Qué ve cada rol
 PESTANAS = {
-    "ADMIN": ["Inicio", "Captura de Campo", "Monitoreo Cítricos", "Compras", "Nómina y Alimentación", "Costos",
+    "ADMIN": ["Inicio", "Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras", "Nómina y Alimentación", "Costos",
               "Personal", "Administración"],
-    "ASESOR": ["Inicio", "Captura de Campo", "Monitoreo Cítricos", "Compras", "Nómina y Alimentación", "Costos", "Personal"],
-    "SUPERVISOR": ["Captura de Campo", "Monitoreo Cítricos", "Compras"],
-    "DUENO": ["Inicio", "Monitoreo Cítricos", "Costos"],
+    "ASESOR": ["Inicio", "Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras", "Nómina y Alimentación", "Costos",
+               "Personal"],
+    "SUPERVISOR": ["Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras"],
+    "DUENO": ["Inicio", "Monitoreo Cítricos", "Mapa", "Costos"],
 }
-PANTALLAS = {"Monitoreo Cítricos": pantalla_citricos, "Inicio": pantalla_inicio, "Captura de Campo": pantalla_captura, "Compras": pantalla_compras,
+PANTALLAS = {"Mapa": pantalla_mapa, "Monitoreo Cítricos": pantalla_citricos, "Inicio": pantalla_inicio, "Captura de Campo": pantalla_captura, "Compras": pantalla_compras,
              "Nómina y Alimentación": pantalla_nomina, "Costos": pantalla_costos,
              "Personal": pantalla_personal, "Administración": pantalla_admin}
 nombres = PESTANAS.get(rol, ["Inicio"])
