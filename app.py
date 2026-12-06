@@ -1093,13 +1093,25 @@ if "aviso" in st.session_state:
 # Qué ve cada rol
 PESTANAS = {
     "ADMIN": ["Inicio", "Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras", "Nómina y Alimentación", "Costos",
-              "Personal", "Administración"],
+              "Personal"],
     "ASESOR": ["Inicio", "Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras", "Nómina y Alimentación", "Costos",
                "Personal"],
     "SUPERVISOR": ["Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras"],
     "DUENO": ["Inicio", "Monitoreo Cítricos", "Mapa", "Costos"],
 }
-PANTALLAS = {"Mapa": pantalla_mapa, "Monitoreo Cítricos": pantalla_citricos, "Inicio": pantalla_inicio, "Captura de Campo": pantalla_captura, "Compras": pantalla_compras,
+def pantalla_inicio_completa(cod_finca):
+    """Inicio: para el administrador junta el resumen de la finca y la Administración."""
+    if st.session_state["rol"] != "ADMIN":
+        pantalla_inicio(cod_finca)
+        return
+    t1, t2 = st.tabs(["Resumen de la finca", "Administración"])
+    with t1:
+        pantalla_inicio(cod_finca)
+    with t2:
+        pantalla_admin(cod_finca)
+
+
+PANTALLAS = {"Mapa": pantalla_mapa, "Monitoreo Cítricos": pantalla_citricos, "Inicio": pantalla_inicio_completa, "Captura de Campo": pantalla_captura, "Compras": pantalla_compras,
              "Nómina y Alimentación": pantalla_nomina, "Costos": pantalla_costos,
              "Personal": pantalla_personal, "Administración": pantalla_admin}
 nombres = PESTANAS.get(rol, ["Inicio"])
