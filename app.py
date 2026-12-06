@@ -27,14 +27,69 @@ st.set_page_config(page_title="AGRAMORI", page_icon="🌱", layout="wide")
 VERDE, ROJO = "#1B5E20", "#C62828"
 # Cada vez que se agregan tablas nuevas se sube este número: así cada sesión abierta las crea
 # (antes, una sesión abierta antes de la actualización no creaba las tablas nuevas).
-VERSION_ESQUEMA = "0.5"
+VERSION_ESQUEMA = "0.6"
 st.markdown(
     f"""<style>
+    /* Espacios: menos aire arriba y entre elementos, para que cada pantalla quepa en un pantallazo */
+    .block-container {{padding-top: 2.8rem; padding-bottom: 1.5rem; max-width: 1500px}}
+    [data-testid="stVerticalBlock"] {{gap: .55rem}}
+    [data-testid="stHeader"] {{height: 2.2rem; background: transparent}}
+    h5 {{margin: .4rem 0 .1rem !important; padding: 0 !important}}
+    .stTabs [data-baseweb="tab-list"] {{gap: 1.2rem}}
+    .stTabs [data-baseweb="tab"] {{padding: .35rem 0; font-weight: 600}}
+    [data-testid="stMetricValue"] {{font-size: 1.45rem}}
     .st-key-guardar_dia button, .st-key-agregar_bloque button {{background:{VERDE};color:white;border:0}}
     .st-key-quitar_bloque button {{background:{ROJO};color:white;border:0}}
     </style>""",
     unsafe_allow_html=True,
 )
+
+
+# ======================================================================
+# Cabezote: foto de la finca con su nombre (cada finca puede subir la suya en Administración)
+# ======================================================================
+import base64
+from pathlib import Path
+
+CABEZOTE_DEFECTO = Path(__file__).parent / "assets" / "cabezote_defecto.jpg"
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def foto_cabezote(cod_finca):
+    try:
+        df = leer_sql(con_finca(cod_finca), "SELECT b64 FROM imagenes WHERE clave = 'cabezote'")
+        if not df.empty and df["b64"][0]:
+            return df["b64"][0]
+    except Exception:
+        pass
+    return base64.b64encode(CABEZOTE_DEFECTO.read_bytes()).decode() if CABEZOTE_DEFECTO.exists() else ""
+
+
+def cabezote(cod_finca, nombre):
+    cfg = config_finca(cod_finca)
+    f = cfg["finca"]
+    ub = cfg["ubicaciones"]
+    lotes = ub[ub["area"] == "LOTE"]
+    plantas = int(pd.to_numeric(lotes["n_plantas"], errors="coerce").fillna(0).sum())
+    ha = pd.to_numeric(lotes["area_ha"], errors="coerce").fillna(0).sum()
+    cultivos = ", ".join(sorted({c.strip().title() for x in lotes["cultivo"].fillna("") for c in x.split("+") if c.strip()}))
+    municipio = f["municipio"][0] if not f.empty and f["municipio"][0] else ""
+    datos = " · ".join(x for x in [municipio, cultivos, f"{len(lotes)} lotes" if len(lotes) else "",
+                                    f"{ha:,.1f} ha".replace(",", "X").replace(".", ",").replace("X", ".") if ha else "",
+                                    f"{plantas:,} plantas".replace(",", ".") if plantas else ""] if x)
+    foto = foto_cabezote(cod_finca)
+    fondo = (f"linear-gradient(95deg,rgba(10,40,20,.92) 0%,rgba(16,64,30,.70) 38%,rgba(16,64,30,.10) 75%),"
+             f"url(data:image/jpeg;base64,{foto}) center 45%/cover") if foto else "linear-gradient(95deg,#0B3D1C,#2E7D32)"
+    st.markdown(
+        f"<div style='border-radius:14px;overflow:hidden;margin:0 0 .4rem;background:{fondo};"
+        f"box-shadow:0 3px 14px rgba(0,0,0,.15)'>"
+        f"<div style='padding:1.15rem 1.6rem;min-height:118px;display:flex;flex-direction:column;justify-content:center'>"
+        f"<div style='color:#E8C766;font-size:.72rem;letter-spacing:.24em;font-weight:700'>🌱 AGRAMORI · GESTIÓN DE FINCAS</div>"
+        f"<div style='color:#fff;font-size:1.85rem;font-weight:800;line-height:1.15;margin:.15rem 0;"
+        f"text-shadow:0 2px 6px rgba(0,0,0,.45)'>{nombre}</div>"
+        f"<div style='color:#DCEBDD;font-size:.88rem'>{datos}</div></div>"
+        f"<div style='height:4px;background:linear-gradient(90deg,#C8941B,#E8C766,#C8941B)'></div></div>",
+        unsafe_allow_html=True)
 
 
 # ======================================================================
@@ -628,7 +683,50 @@ def pantalla_costos(cod_finca):
 # ======================================================================
 # Pantalla: Administración (solo ADMIN)
 # ======================================================================
+def bloque_datos_finca(cod_finca):
+    """Editar nombre, propietario, municipio y área de la finca, y su foto del cabezote."""
+    con = con_finca(cod_finca)
+    f = config_finca(cod_finca)["finca"]
+    st.markdown(f"##### Datos de la finca {cod_finca}")
+    with st.form("datos_finca"):
+        c1, c2, c3, c4 = st.columns([2.4, 1.6, 1.4, .8])
+        nombre = c1.text_input("Nombre", value=f["nombre"][0] if not f.empty else "")
+        prop = c2.text_input("Propietario", value=(f["propietario"][0] or "") if not f.empty else "")
+        mun = c3.text_input("Municipio", value=(f["municipio"][0] or "") if not f.empty else "")
+        area = c4.number_input("Área (ha)", min_value=0.0, step=0.1,
+                               value=float(f["area_ha"][0]) if not f.empty and pd.notna(f["area_ha"][0]) else 0.0)
+        foto = st.file_uploader("Foto para el cabezote (opcional; se recorta sola en franja)", type=["jpg", "jpeg", "png"])
+        if st.form_submit_button("💾 Guardar datos de la finca"):
+            nombre = " ".join(nombre.split())
+            if not nombre:
+                st.error("El nombre no puede quedar vacío.")
+            else:
+                ejecutar(con, "INSERT OR REPLACE INTO finca (cod_finca, nombre, propietario, municipio, area_ha) VALUES (?,?,?,?,?)",
+                         (cod_finca, nombre, prop.strip(), mun.strip(), area or None))
+                ejecutar(con_control(), "UPDATE fincas SET nombre = ?, propietario = ?, municipio = ?, area_ha = ? WHERE cod_finca = ?",
+                         (nombre, prop.strip(), mun.strip(), area or None, cod_finca))
+                if foto is not None:
+                    from io import BytesIO
+                    from PIL import Image
+                    im = Image.open(foto).convert("RGB")
+                    w, h = im.size
+                    alto = int(w / 5)  # franja 5:1, centrada un poco arriba del medio
+                    y0 = max(0, min(h - alto, int(h * 0.42) - alto // 2))
+                    im = im.crop((0, y0, w, y0 + alto)).resize((1400, 280))
+                    buf = BytesIO()
+                    im.save(buf, "JPEG", quality=80, optimize=True)
+                    ejecutar(con, "INSERT OR REPLACE INTO imagenes (clave, b64) VALUES ('cabezote', ?)",
+                             (base64.b64encode(buf.getvalue()).decode(),))
+                    foto_cabezote.clear()
+                config_finca.clear()
+                st.session_state["aviso"] = f"✅ Datos de {nombre} guardados."
+                st.rerun()
+
+
 def pantalla_admin(cod_finca):
+    if cod_finca:
+        bloque_datos_finca(cod_finca)
+        st.divider()
     st.markdown("##### 1. Catálogo maestro (común a todas las fincas)")
     up = st.file_uploader("Catalogo_Maestro (.xlsx)", type="xlsx", key="up_cat")
     if up and st.button("Cargar catálogo", key="btn_cat"):
@@ -1185,7 +1283,7 @@ if cod_finca not in st.secrets.get("fincas", {}):
     st.error(f"La finca {cod_finca} no tiene su base configurada en los Secrets.")
     st.stop()
 
-st.markdown(f"### {etiquetas[cod_finca]}")
+cabezote(cod_finca, fincas.set_index("cod_finca").loc[cod_finca, "nombre"])
 if "aviso" in st.session_state:
     st.success(st.session_state.pop("aviso"))
 # Qué ve cada rol

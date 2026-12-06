@@ -3,3 +3,4 @@ pandas
 turso_serverless
 openpyxl
 plotly
+pillow
