@@ -1,0 +1,4 @@
+.streamlit/secrets.toml
+pruebas/
+__pycache__/
+*.db
