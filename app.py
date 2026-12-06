@@ -25,6 +25,9 @@ from reglas import actividades_permitidas, clave_correcta, resolver_costeo, sin_
 st.set_page_config(page_title="AGRAMORI", page_icon="🌱", layout="wide")
 
 VERDE, ROJO = "#1B5E20", "#C62828"
+# Cada vez que se agregan tablas nuevas se sube este número: así cada sesión abierta las crea
+# (antes, una sesión abierta antes de la actualización no creaba las tablas nuevas).
+VERSION_ESQUEMA = "0.4"
 st.markdown(
     f"""<style>
     .st-key-guardar_dia button, .st-key-agregar_bloque button {{background:{VERDE};color:white;border:0}}
@@ -39,23 +42,23 @@ st.markdown(
 # ======================================================================
 def con_control():
     con = conectar_desde_secretos(st.secrets, "control")
-    if "control_ok" not in st.session_state:
+    if f"control_ok_{VERSION_ESQUEMA}" not in st.session_state:
         crear_tablas(con, TABLAS_CONTROL)
-        st.session_state["control_ok"] = True
+        st.session_state[f"control_ok_{VERSION_ESQUEMA}"] = True
     return con
 
 
 def con_catalogo():
     con = conectar_desde_secretos(st.secrets, "catalogo")
-    if "catalogo_ok" not in st.session_state:
+    if f"catalogo_ok_{VERSION_ESQUEMA}" not in st.session_state:
         crear_tablas(con, TABLAS_CATALOGO)
-        st.session_state["catalogo_ok"] = True
+        st.session_state[f"catalogo_ok_{VERSION_ESQUEMA}"] = True
     return con
 
 
 def con_finca(cod_finca):
     con = conectar_desde_secretos(st.secrets, "fincas", cod_finca)
-    marca = f"finca_ok_{cod_finca}"
+    marca = f"finca_ok_{cod_finca}_{VERSION_ESQUEMA}"
     if marca not in st.session_state:  # agrega tablas nuevas si la base es de una versión anterior
         crear_tablas(con, TABLAS_FINCA + TABLAS_CITRICOS + TABLAS_MAPAS)
         st.session_state[marca] = True
