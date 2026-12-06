@@ -109,7 +109,7 @@ dialog{border:0;border-radius:18px;padding:18px;max-width:380px;width:calc(100% 
 dialog::backdrop{background:rgba(15,25,40,.5)}
 dialog .botones{display:flex;gap:10px;margin-top:14px}dialog .botones .btn{flex:1}
 .hoja{position:fixed;inset:0;z-index:20;background:var(--fondo);overflow:auto}
-.ingreso{min-height:100dvh;display:flex;flex-direction:column;justify-content:center;padding:26px 22px;max-width:440px;margin:0 auto}
+.ingreso{background:#fff;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;padding:26px 22px;max-width:440px;margin:0 auto}
 .marca{text-align:center;margin-bottom:22px}.marca img{width:92px;height:92px;border-radius:22px}
 .marca .n{font-size:34px;font-weight:800;letter-spacing:-.5px;color:var(--azul);margin-top:8px}
 .marca .s{color:var(--dorado);font-size:13px;letter-spacing:.2em;font-weight:700;margin-top:2px}
@@ -334,8 +334,9 @@ function pintarAviso(){
 /* ------------------------------------------------------------------ navegación */
 const pantalla={actual:null};
 function marco(titulo,cuerpo,atras,sub){
+  document.body.style.background="";
   const fs=(S.cat&&S.cat.fincas)||[];
-  app.innerHTML=`<header>${atras?`<button id="atras" aria-label="Volver">◀</button>`:`<img src="/icon-192.png" alt="" style="width:30px;height:30px;border-radius:8px">`}
+  app.innerHTML=`<header>${atras?`<button id="atras" aria-label="Volver">◀</button>`:`<img src="/icon-192.png" alt="" style="width:32px;height:32px;border-radius:50%;background:#fff">`}
     <div class="t">${esc(titulo)}${sub?`<small>${esc(sub)}</small>`:""}</div>
     ${!atras&&fs.length>1?`<select id="selFinca" aria-label="Finca">${fs.map((f)=>`<option value="${esc(f.cod)}" ${f.cod===S.finca?"selected":""}>${esc(f.nombre)}</option>`).join("")}</select>`:""}
     </header><div id="aviso"></div><main>${cuerpo}</main>`;
@@ -349,8 +350,8 @@ const avisar=(t)=>confirmar(t,"Entendido","");
 
 /* ------------------------------------------------------------------ ingreso */
 function pantallaIngreso(reingreso=false){
-  pantalla.actual="ingreso";
-  app.innerHTML=`<div class="ingreso"><div class="marca"><img src="/icon-192.png" alt=""><div class="n">AGRAMORI</div><div class="s">CAMPO</div></div>
+  pantalla.actual="ingreso";document.body.style.background="#fff";
+  app.innerHTML=`<div class="ingreso"><div class="marca"><img src="/marca.jpg" alt="AGRAMORI" style="width:min(270px,72vw);height:auto;border-radius:0"><div class="s" style="margin-top:6px">CAPTURA EN CAMPO</div></div>
     <form id="f" autocomplete="on"><label class="c" for="u">Usuario</label>
     <input class="t" id="u" name="username" autocapitalize="none" autocomplete="username" value="${esc(S.sesion?.usuario?.usuario||"")}" required>
     <label class="c" for="c">Clave</label><input class="t" id="c" name="password" type="password" autocomplete="current-password" required>

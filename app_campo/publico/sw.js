@@ -1,6 +1,6 @@
 /* AGRAMORI Campo — guarda la app en el celular para que abra sin señal */
 const CACHE = "agramori-campo-__VERSION__";
-const ARCHIVOS = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
+const ARCHIVOS = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/marca.jpg"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

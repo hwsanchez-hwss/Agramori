@@ -12,7 +12,7 @@ from pathlib import Path
 
 AQUI = Path(__file__).parent
 TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml"}
+         ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml"}
 
 version = datetime.now().strftime("%Y.%m.%d-%H%M")
 assets = {}
@@ -20,7 +20,7 @@ for f in sorted((AQUI / "publico").iterdir()):
     tipo = TIPOS.get(f.suffix)
     if not tipo:
         continue
-    if f.suffix == ".png":
+    if f.suffix in (".png", ".jpg"):
         assets["/" + f.name] = {"tipo": tipo, "b64": base64.b64encode(f.read_bytes()).decode()}
     else:
         assets["/" + f.name] = {"tipo": tipo, "texto": f.read_text(encoding="utf-8").replace("__VERSION__", version)}
