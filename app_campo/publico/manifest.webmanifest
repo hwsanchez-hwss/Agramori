@@ -1,0 +1,14 @@
+{
+  "name": "AGRAMORI Campo",
+  "short_name": "AGRAMORI",
+  "description": "Jornales y monitoreo de plagas en campo, con o sin señal",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F6F9",
+  "theme_color": "#1F3A5F",
+  "lang": "es",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

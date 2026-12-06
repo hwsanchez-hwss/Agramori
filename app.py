@@ -20,14 +20,14 @@ from citricos import (CONTEOS, NOMBRES, OPCIONES_MUESTREO, PARAMETROS, SI_NO, TA
 from costos import calcular_costos_mes, comidas_sin_labores, personas_sin_nomina, rango_mes, resumen_alimentacion
 from mapas import (TABLAS_MAPAS, area_ha, cargar_poligonos, guardar_poligonos, guardar_recorrido, leer_kmz,
                    trazo_df)
-from reglas import actividades_permitidas, clave_correcta, resolver_costeo, sin_tildes
+from reglas import actividades_permitidas, clave_correcta, huella_movil, resolver_costeo, sin_tildes
 
 st.set_page_config(page_title="AGRAMORI", page_icon="🌱", layout="wide")
 
 VERDE, ROJO = "#1F3A5F", "#C62828"   # color principal de AGRAMORI: azul profundo (VERDE se deja como nombre)
 # Cada vez que se agregan tablas nuevas se sube este número: así cada sesión abierta las crea
 # (antes, una sesión abierta antes de la actualización no creaba las tablas nuevas).
-VERSION_ESQUEMA = "0.7"
+VERSION_ESQUEMA = "0.8"
 st.markdown(
     f"""<style>
     /* Vista compacta para PC: letra un poco menor, campos más bajos y menos aire entre elementos */
@@ -240,6 +240,12 @@ def pantalla_login():
         if df.empty or not clave_correcta(clave, df["sal"][0], df["clave_hash"][0]):
             aviso_login.error("Usuario o clave incorrectos.")
             return
+        # Primera vez después de la app de campo: guarda la huella que entiende el servidor del celular
+        if "clave_movil" not in df.columns or not df["clave_movil"][0]:
+            try:
+                ejecutar(con_control(), "UPDATE usuarios SET clave_movil = ? WHERE usuario = ?", (huella_movil(clave), usuario))
+            except Exception:
+                pass
         st.session_state["usuario"] = usuario
         st.session_state["nombre"] = df["nombre"][0]
         st.session_state["rol"] = df["rol"][0]
@@ -1159,11 +1165,13 @@ def pantalla_mapa(cod_finca):
     con = con_finca(cod_finca)
     rol = st.session_state["rol"]
     nombres = ["Lotes", "Recorridos"]
+    if not lotes_citricos(cod_finca).empty:
+        nombres.insert(1, "Monitoreo en campo")
     if rol in ("ADMIN", "ASESOR", "SUPERVISOR"):
         nombres.append("Subir recorridos")
     if rol in ("ADMIN", "ASESOR"):
         nombres.append("Cargar mapa de lotes")
-    pant = {"Lotes": mapa_lotes, "Recorridos": mapa_recorridos, "Subir recorridos": mapa_subir_gpx,
+    pant = {"Lotes": mapa_lotes, "Monitoreo en campo": mapa_monitoreo, "Recorridos": mapa_recorridos, "Subir recorridos": mapa_subir_gpx,
             "Cargar mapa de lotes": mapa_cargar_kmz}
     for n, t in zip(nombres, st.tabs(nombres)):
         with t:
@@ -1357,6 +1365,126 @@ def mapa_lotes(con, cod_finca):
                                                                    "unidad", "equipo_1", "producto", "cant_producto", "equipo_2",
                                                                    "producto_2", "cant_producto_2", "objetivo"]],
                          hide_index=True, width="stretch")
+
+
+def mapa_monitoreo(con, cod_finca):
+    """Recorrido del monitor, árboles muestreados (con su GPS) y resultados de la visita, sobre el mapa."""
+    import plotly.graph_objects as go
+    from mapas import lotes_de_puntos
+    hoy = date.today()
+    m_izq, m_der = st.columns([2.1, 1], gap="small")
+    c2, c3 = m_der.columns(2)
+    desde = c2.date_input("Desde", value=hoy - pd.Timedelta(days=30), format="DD/MM/YYYY", key="mon_desde")
+    hasta = c3.date_input("Hasta", value=hoy, format="DD/MM/YYYY", key="mon_hasta")
+    vis = leer_sql(con, """SELECT v.*, (SELECT COUNT(*) FROM cit_arboles a WHERE a.visita_id = v.id) AS n,
+                                  (SELECT COUNT(*) FROM cit_arboles a WHERE a.visita_id = v.id AND a.lat IS NOT NULL) AS n_gps
+                           FROM cit_visitas v WHERE v.fecha >= ? AND v.fecha <= ? ORDER BY v.fecha DESC, v.hora_inicio DESC""",
+                   (desde.isoformat(), hasta.isoformat()))
+    if vis.empty:
+        m_der.info("No hay visitas de monitoreo en esas fechas.")
+        return
+    etq = {r.id: f"{r.fecha} · {r.ubicacion} · {r.monitor or '—'} · {r.n} árb." + (" · 📍 GPS" if r.n_gps else "")
+           for r in vis.itertuples()}
+    vid = m_der.selectbox("Visita", list(etq), format_func=etq.get, key="mon_vis")
+    ver = m_der.selectbox("Colorear árboles por", ["Ácaros (índice del árbol)", "Diaphorina", "Trips", "Áfidos",
+                                                   "Caída de pétalo con antracnosis", "Mancha grasienta (hoja o fruto)"], key="mon_ver")
+    satelite = m_der.toggle("Fondo satelital", value=True, key="mon_sat")
+    v = vis[vis["id"] == vid].iloc[0]
+    arb = leer_sql(con, "SELECT * FROM cit_arboles WHERE visita_id = ? ORDER BY numero_arbol", (vid,))
+    p = parametros_lote(con, v["ubicacion"], v["pct_muestreo"])
+    r = calcular_visita(arb, p)
+    pol = cargar_poligonos(con)
+    # Color de cada árbol
+    for c in CONTEOS + SI_NO:
+        arb[c] = pd.to_numeric(arb[c], errors="coerce").fillna(0)
+    campo1 = p["frutos_por_arbol"] * p["factor_lupa"]
+    arb["indice"] = (arb[[c for c in CONTEOS]].sum(axis=1)) / campo1
+    if ver.startswith("Ácaros"):
+        arb["nivel"] = arb["indice"].apply(lambda x: "ROJO" if x >= p["acaros_aplicacion"] else "AMARILLO" if x >= p["acaros_alerta"] else "VERDE")
+    else:
+        col = {"Diaphorina": ["diaphorina"], "Trips": ["trips"], "Áfidos": ["afidos"],
+               "Caída de pétalo con antracnosis": ["caida_petalo_antracnosis"], "Mancha grasienta (hoja o fruto)": ["mg_hoja", "mg_fruto"]}[ver]
+        arb["nivel"] = arb[col].sum(axis=1).apply(lambda x: "ROJO" if x > 0 else "VERDE")
+    def texto_arbol(a):
+        ab = sum(a[f"ab_{t}"] for t in ("terminal", "canica", "pinpon", "tenis"))
+        at = sum(a[f"at_{t}"] for t in ("terminal", "canica", "pinpon", "tenis"))
+        marcas = [NOMBRES[c] for c in SI_NO if a[c]]
+        return (f"<b>Árbol {int(a['numero_arbol'])}</b><br>Ácaros blancos {int(ab)} · tostadores {int(at)} · índice {a['indice']:.2f}"
+                + (f"<br>{', '.join(marcas)}" if marcas else "")
+                + (f"<br>{str(a['capturado_en'])[11:16]} · GPS ±{a['precision_m']:.0f} m" if pd.notna(a.get("lat")) else "")
+                + (f"<br>{a['dist_plan_m']:.0f} m del punto planeado" if pd.notna(a.get("dist_plan_m")) else "")
+                + (f"<br><i>{a['observaciones']}</i>" if a.get("observaciones") else ""))
+    con_gps = arb.dropna(subset=["lat", "lon"]) if "lat" in arb.columns else arb.iloc[0:0]
+    trazo = None
+    if v.get("recorrido_id"):
+        rec = leer_sql(con, "SELECT * FROM recorridos WHERE id = ?", (v["recorrido_id"],))
+        if not rec.empty:
+            trazo = trazo_df(rec["trazo"][0], rec["inicio"][0])
+            km = rec["km"][0]
+    with m_izq:
+        base = pol if not pol.empty else pd.DataFrame({"lon": con_gps["lon"], "lat": con_gps["lat"], "ubicacion": "", "parte": 0, "orden": 0})
+        if base.empty:
+            st.info("Esta visita no tiene puntos GPS (se capturó en el PC o en una versión anterior). Abajo están sus resultados.")
+        else:
+            foco = pol[pol["ubicacion"] == v["ubicacion"]] if not pol.empty and (pol["ubicacion"] == v["ubicacion"]).any() else base
+            fig = _figura_mapa(foco if con_gps.empty else pd.concat([foco[["lon", "lat"]], con_gps[["lon", "lat"]]]), satelite)
+            if not pol.empty:
+                _dibujar_lotes(fig, pol, {l: ("#E8C766" if l == v["ubicacion"] else "#90A4AE") for l in pol["ubicacion"].unique()}, {})
+            if trazo is not None and len(trazo) > 1:
+                fig.add_trace(go.Scattermap(lon=trazo["lon"], lat=trazo["lat"], mode="lines", line=dict(width=3, color="#378ADD"),
+                                            name="Recorrido", text=[f"{x:%H:%M}" for x in trazo["t"]], hoverinfo="text"))
+                fig.add_trace(go.Scattermap(lon=[trazo["lon"].iat[0], trazo["lon"].iat[-1]], lat=[trazo["lat"].iat[0], trazo["lat"].iat[-1]],
+                                            mode="markers+text", marker=dict(size=11, color=["#FFFFFF", "#12263F"]),
+                                            text=[f"inicio {trazo['t'].iat[0]:%H:%M}", f"fin {trazo['t'].iat[-1]:%H:%M}"],
+                                            textposition="top right", textfont=dict(color="#FFFFFF" if satelite else "#1C2430"),
+                                            name="Inicio / fin", hoverinfo="skip"))
+            for nv, nombre in (("VERDE", "Bajo"), ("AMARILLO", "Alerta"), ("ROJO", "Alto / presente")):
+                g = con_gps[con_gps["nivel"] == nv]
+                if g.empty:
+                    continue
+                fig.add_trace(go.Scattermap(lon=g["lon"], lat=g["lat"], mode="markers+text", text=g["numero_arbol"].astype(int).astype(str),
+                                            textposition="middle center", textfont=dict(size=9, color="#FFFFFF"),
+                                            marker=dict(size=17, color=COLOR_SEM[nv]), name=nombre,
+                                            hovertext=[texto_arbol(a) for _, a in g.iterrows()], hoverinfo="text"))
+            fig.update_layout(legend=dict(orientation="h", y=0.01, x=0.01, bgcolor="rgba(255,255,255,.85)"))
+            st.plotly_chart(fig, width="stretch", config={"scrollZoom": True})
+    with m_der:
+        ini = str(v.get("hora_inicio") or "")[11:16]
+        fin = str(v.get("hora_fin") or "")[11:16]
+        dur = ""
+        if v.get("hora_inicio") and v.get("hora_fin"):
+            mins = (pd.to_datetime(v["hora_fin"]) - pd.to_datetime(v["hora_inicio"])).total_seconds() / 60
+            dur = f" · {mins // 60:.0f} h {mins % 60:.0f} min"
+        fuera = 0
+        if not con_gps.empty and not pol.empty:
+            lotes_arb = lotes_de_puntos(con_gps["lon"], con_gps["lat"], pol)
+            fuera = int(sum(1 for x in lotes_arb if x != v["ubicacion"]))
+        dist_plan = pd.to_numeric(arb.get("dist_plan_m"), errors="coerce").dropna() if "dist_plan_m" in arb.columns else pd.Series(dtype=float)
+        meta = r["meta_arboles"] or 0
+        cumpl = f" ({r['cumplimiento'] * 100:.0f} %)" if r.get("cumplimiento") else ""
+        st.markdown(
+            f"<div style='border:1px solid #E3E8EF;border-radius:12px;padding:.6rem .8rem;background:#fff;font-size:.85rem;line-height:1.6'>"
+            f"<div style='font-weight:700;font-size:1rem;color:#1F3A5F'>{v['ubicacion']} · {v['fecha']}</div>"
+            f"<div style='color:#6B7685'>{v['monitor'] or '—'}{' · ' + ini + '–' + fin if ini else ''}{dur}"
+            f"{f' · {km:.2f} km' if trazo is not None else ''} · {v['origen'] or ''}</div>"
+            f"<div style='margin-top:.3rem'>🌳 <b>{r['arboles_evaluados']}</b> de {meta} árboles"
+            f"{cumpl}"
+            f" · 📍 {len(con_gps)} con GPS</div>"
+            f"<div style='font-size:1.6rem;font-weight:800;color:{COLOR_SEM[r['sem_acaros']]}'>{r['umbral']:.3f}</div>"
+            f"<div style='color:#6B7685;margin-top:-.3rem'>umbral de acción ácaros (alerta {p['acaros_alerta']:g} · aplicación {p['acaros_aplicacion']:g})</div>"
+            + "<div style='margin-top:.35rem'>" + chip("Ácaros", r["sem_acaros"]) + chip(f"Diaphorina {r['diaphorina'] * 100:.0f}%", r["sem_diaphorina"])
+            + chip(f"Áfidos {r['afidos'] * 100:.0f}%", r["sem_afidos"]) + chip(f"Trips {r['trips'] * 100:.0f}%", r["sem_trips"])
+            + chip(f"Antracnosis {r['antracnosis'] * 100:.0f}%" if r["arboles_caida_petalo"] else "Antracnosis: sin pétalo", r["sem_antracnosis"]) + "</div>"
+            + (f"<div style='margin-top:.35rem'>🎯 A {dist_plan.mean():.0f} m en promedio del punto planeado"
+               f" · {int((dist_plan <= 15).sum())} de {len(dist_plan)} a 15 m o menos</div>" if len(dist_plan) else "")
+            + (f"<div style='color:#C62828;font-weight:600'>⚠️ {fuera} árboles capturados fuera del lote</div>" if fuera else "")
+            + (f"<div style='color:#6B7685;margin-top:.3rem'><i>{v['observaciones']}</i></div>" if v.get("observaciones") else "")
+            + "</div>", unsafe_allow_html=True)
+    with st.expander(f"Árboles de la visita ({len(arb)})"):
+        cols = ["numero_arbol"] + CONTEOS + SI_NO + [c for c in ("capturado_en", "precision_m", "dist_plan_m", "observaciones") if c in arb.columns]
+        st.dataframe(arb[cols].rename(columns=NOMBRES | {"numero_arbol": "Árbol", "capturado_en": "Hora", "precision_m": "GPS ± m",
+                                                          "dist_plan_m": "m al punto planeado", "observaciones": "Observación"}),
+                     hide_index=True, width="stretch")
 
 
 def mapa_recorridos(con, cod_finca):

@@ -161,6 +161,22 @@ COLUMNAS_NUEVAS = [
     ("registros", "producto_2", "TEXT"),
     ("registros", "cant_producto_2", "REAL"),
     ("registros", "unidad_producto_2", "TEXT"),
+    # App de campo (celular)
+    ("registros", "id_movil", "TEXT"),          # código único que pone el celular: reenviar no duplica
+    ("usuarios", "clave_movil", "TEXT"),        # huella de la clave que puede verificar el servidor del celular
+    ("cit_visitas", "hora_inicio", "TEXT"),
+    ("cit_visitas", "hora_fin", "TEXT"),
+    ("cit_visitas", "recorrido_id", "TEXT"),
+    ("cit_arboles", "lat", "REAL"),
+    ("cit_arboles", "lon", "REAL"),
+    ("cit_arboles", "precision_m", "REAL"),
+    ("cit_arboles", "capturado_en", "TEXT"),
+    ("cit_arboles", "punto_plan", "INTEGER"),
+    ("cit_arboles", "dist_plan_m", "REAL"),
+]
+# Índices que dependen de columnas nuevas (se crean después de agregarlas)
+INDICES_NUEVOS = [
+    ("registros", "CREATE UNIQUE INDEX IF NOT EXISTS idx_reg_movil ON registros(id_movil)"),
 ]
 
 
@@ -178,3 +194,10 @@ def crear_tablas(con, tablas):
             con.commit()
         except Exception:
             pass  # ya existía
+    for tabla, ddl in INDICES_NUEVOS:
+        if f"EXISTS {tabla} (" in texto:
+            try:
+                con.execute(ddl)
+                con.commit()
+            except Exception:
+                pass

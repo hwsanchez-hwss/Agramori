@@ -28,7 +28,7 @@ import pandas as pd
 
 from db import conectar_desde_secretos, ejecutar, leer_sql, reemplazar_tabla
 from esquema import TABLAS_CATALOGO, TABLAS_CONTROL, TABLAS_FINCA, crear_tablas
-from reglas import actividad_sugerida, cultivo_a_codigos, huella_clave
+from reglas import actividad_sugerida, cultivo_a_codigos, huella_clave, huella_movil
 
 AREAS_MATRIZ = ["LOTE", "VIVERO", "ACOPIO", "PLANTA", "TALLER", "ALMACEN", "CASINO",
                 "CAMPAMENTO", "OFICINA", "INFRAESTRUCTURA", "COMERCIAL"]
@@ -173,8 +173,8 @@ def guardar_usuario(secretos, usuario, nombre, rol, fincas, clave):
     sal, huella = huella_clave(clave)
     ctl = conectar_desde_secretos(secretos, "control")
     crear_tablas(ctl, TABLAS_CONTROL)
-    ejecutar(ctl, "INSERT OR REPLACE INTO usuarios (usuario, nombre, rol, sal, clave_hash, activo) VALUES (?,?,?,?,?,1)",
-             (usuario, nombre.upper(), rol, sal, huella))
+    ejecutar(ctl, "INSERT OR REPLACE INTO usuarios (usuario, nombre, rol, sal, clave_hash, activo, clave_movil) "
+                  "VALUES (?,?,?,?,?,1,?)", (usuario, nombre.upper(), rol, sal, huella, huella_movil(clave)))
     ejecutar(ctl, "DELETE FROM usuario_finca WHERE usuario = ?", (usuario,))
     for f in fincas:
         ejecutar(ctl, "INSERT OR IGNORE INTO usuario_finca (usuario, cod_finca) VALUES (?,?)", (usuario, f.upper()))

@@ -99,3 +99,14 @@ def huella_clave(clave, sal=None):
 
 def clave_correcta(clave, sal, huella):
     return secrets.compare_digest(huella_clave(clave, sal)[1], huella)
+
+
+# ----------------------------------------------------------------------
+# Huella para la app del celular (servidor Cloudflare: máximo 100.000 vueltas)
+# Formato: pbkdf2_sha256$<vueltas>$<sal base64>$<hash base64>
+# ----------------------------------------------------------------------
+def huella_movil(clave, vueltas=100_000):
+    import base64
+    sal = secrets.token_bytes(16)
+    h = hashlib.pbkdf2_hmac("sha256", clave.encode("utf-8"), sal, vueltas)
+    return f"pbkdf2_sha256${vueltas}${base64.b64encode(sal).decode()}${base64.b64encode(h).decode()}"

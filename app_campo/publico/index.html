@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F3A5F">
+<title>AGRAMORI Campo</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<style>
+:root{
+  --azul:#1F3A5F; --azul-osc:#12263F; --azul-claro:#E8EEF6; --dorado:#C8941B; --dorado-claro:#F6EBD2;
+  --fondo:#F4F6F9; --papel:#FFFFFF; --tinta:#1C2430; --suave:#5E6B7A; --linea:#D7DEE7;
+  --verde:#2E8B3E; --amarillo:#E3A600; --rojo:#C8412D; --r:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--fondo);color:var(--tinta);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.4}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--dorado);outline-offset:2px}
+.oculto{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+header{position:sticky;top:0;z-index:5;background:var(--azul);color:#fff;padding:calc(env(safe-area-inset-top) + 9px) 14px 9px;display:flex;align-items:center;gap:10px}
+header .t{font-weight:700;font-size:17px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .t small{display:block;font-weight:400;font-size:12px;opacity:.8}
+header button{background:transparent;border:0;color:#fff;padding:6px 4px;font-size:15px}
+header select{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:8px;padding:4px 6px;max-width:46vw}
+header select option{color:#000}
+#aviso{padding:8px 14px;font-size:14px;display:flex;gap:10px;align-items:center}
+#aviso.ok{background:#E6F2E8;color:#1E5E2A}#aviso.pend{background:#FFF4D6;color:#6B4E00}#aviso.env{background:var(--azul-claro);color:var(--azul)}#aviso.err{background:#FBE4DF;color:#8A2A1A}
+#aviso b{display:block}
+#aviso button{margin-left:auto;flex:none;border:1px solid currentColor;background:transparent;border-radius:10px;padding:5px 10px;font-size:13px}
+main{padding:14px;padding-bottom:110px;max-width:640px;margin:0 auto}
+h1{font-size:20px;margin:2px 0 12px}h2{font-size:15px;margin:18px 0 8px;color:var(--suave);text-transform:uppercase;letter-spacing:.05em}
+.nota{color:var(--suave);font-size:13.5px;margin:6px 0}
+.pestanas{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.pestanas button{padding:12px;border-radius:12px;border:1.5px solid var(--linea);background:var(--papel);font-weight:700;font-size:15.5px}
+.pestanas button[aria-pressed="true"]{background:var(--azul);color:#fff;border-color:var(--azul)}
+label.c{display:block;margin:12px 0 5px;font-weight:600;font-size:14px}
+input.t,select.t,textarea.t{width:100%;padding:12px;border:1.5px solid var(--linea);border-radius:12px;background:var(--papel);font-size:16px}
+textarea.t{min-height:58px;resize:vertical}
+.fila2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fila3{display:grid;grid-template-columns:2.4fr 1fr;gap:6px}
+.btn{display:block;width:100%;padding:14px;border-radius:14px;border:0;font-weight:700;font-size:16.5px;background:var(--azul);color:#fff}
+.btn:active{background:var(--azul-osc)}
+.btn.sec{background:var(--papel);color:var(--azul);border:1.5px solid var(--azul)}
+.btn.dor{background:var(--dorado)}
+.btn.peligro{background:var(--rojo)}
+.btn:disabled{opacity:.45}
+.err-txt{color:var(--rojo);font-weight:600;margin-top:10px;font-size:14.5px}
+.tarjeta{display:block;width:100%;text-align:left;background:var(--papel);border:1.5px solid var(--linea);border-radius:var(--r);padding:11px 13px;margin:8px 0}
+.tarjeta .fila{display:flex;align-items:baseline;gap:8px}
+.tarjeta .g{font-weight:800;font-size:17px;flex:1}
+.meta{color:var(--suave);font-size:13.5px}
+.chip{font-size:12px;font-weight:700;border-radius:20px;padding:3px 9px;white-space:nowrap}
+.chip.curso{background:#FFF4D6;color:#6B4E00}.chip.pend{background:var(--azul-claro);color:var(--azul)}.chip.env{background:#E6F2E8;color:#1E5E2A}.chip.borr{background:#EEE;color:#555}
+.punto{width:11px;height:11px;border-radius:50%;display:inline-block;flex:none}
+.VERDE{background:var(--verde)}.AMARILLO{background:var(--amarillo)}.ROJO{background:var(--rojo)}.GRIS{background:#B7BFC9}
+.vacio{text-align:center;color:var(--suave);padding:26px 10px;border:2px dashed var(--linea);border-radius:var(--r);margin-top:10px}
+.pie{margin-top:26px;color:var(--suave);font-size:13.5px;text-align:center}
+.pie button{background:none;border:0;color:var(--azul);text-decoration:underline;font-size:13.5px;padding:6px}
+.seg{display:flex;border:1.5px solid var(--linea);border-radius:12px;overflow:hidden;background:var(--papel)}
+.seg button{flex:1;border:0;background:transparent;padding:11px 0;font-weight:700;font-size:16px;border-right:1px solid var(--linea)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--azul);color:#fff}
+.act{background:var(--papel);border:1.5px solid var(--linea);border-left:5px solid var(--dorado);border-radius:12px;padding:9px 11px;margin:7px 0;display:flex;gap:8px;align-items:flex-start}
+.act .d{flex:1;font-size:14px}.act .d b{font-size:15px}
+.act button{border:1.5px solid var(--rojo);color:var(--rojo);background:transparent;border-radius:10px;padding:5px 9px;font-weight:700;font-size:13px}
+.total{display:flex;justify-content:space-between;background:var(--azul-claro);color:var(--azul);border-radius:12px;padding:10px 12px;font-weight:700;margin-top:8px}
+.costeo{background:var(--dorado-claro);border-radius:10px;padding:8px 10px;font-size:13.5px;margin-top:8px}
+.tg{padding:12px 10px;border-radius:12px;border:1.5px solid var(--linea);background:var(--papel);font-weight:600;font-size:14.5px;text-align:left;display:flex;align-items:center;gap:8px;width:100%}
+.tg::before{content:"";width:19px;height:19px;border-radius:6px;border:2px solid #98A3B1;flex:none}
+.tg[aria-pressed="true"]{background:var(--azul);border-color:var(--azul);color:#fff}
+.tg[aria-pressed="true"]::before{border-color:#fff;background:#fff;box-shadow:inset 0 0 0 3px var(--azul)}
+.tg.alerta[aria-pressed="true"]{background:var(--rojo);border-color:var(--rojo)}
+.tg.alerta[aria-pressed="true"]::before{box-shadow:inset 0 0 0 3px var(--rojo)}
+.toggles{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.nar{display:inline-block;margin:3px;padding:7px 11px;border-radius:10px;border:1.5px solid var(--linea);background:var(--papel);font-weight:700;font-size:14px}
+.grupo{font-size:12.5px;font-weight:700;color:var(--suave);text-transform:uppercase;letter-spacing:.05em;margin:12px 0 6px}
+.cab,.est{display:grid;grid-template-columns:66px 1fr 1fr;gap:7px;align-items:center}
+.cab{font-size:12.5px;font-weight:700;color:var(--suave);text-align:center;margin-top:4px}
+.est{padding:6px 0;border-bottom:1px solid var(--linea)}.est:last-child{border-bottom:0}
+.est .n{font-size:13px;font-weight:700;color:var(--suave)}
+.cont{background:var(--papel);border:1.5px solid var(--linea);border-radius:12px;padding:4px;display:flex;align-items:center;justify-content:space-between;gap:3px}
+.cont.con{border-color:var(--azul)}
+.cont button{width:42px;height:42px;border-radius:10px;border:0;background:var(--azul-claro);color:var(--azul);font-size:25px;font-weight:700;line-height:1}
+.cont input{width:100%;min-width:0;border:0;text-align:center;font-size:22px;font-weight:800;background:transparent;padding:0}
+.progreso{position:sticky;top:52px;z-index:4;background:var(--fondo);padding:8px 0 6px;margin:-14px 0 4px}
+.progreso .txt{display:flex;justify-content:space-between;align-items:baseline}.progreso .txt b{font-size:24px}
+.barra{height:7px;background:#E1E6ED;border-radius:6px;overflow:hidden;margin-top:5px}.barra i{display:block;height:100%;background:var(--dorado)}
+.guia{background:var(--azul-claro);color:var(--azul);border-radius:12px;padding:9px 12px;display:flex;align-items:center;gap:10px;margin:6px 0}
+.guia .flecha{font-size:30px;line-height:1;width:36px;text-align:center;transition:transform .3s}
+.guia b{font-size:18px;display:block}
+.gps{font-size:12.5px;border-radius:8px;padding:4px 8px;display:inline-block}
+.gps.ok{background:#E6F2E8;color:#1E5E2A}.gps.mal{background:#FFF4D6;color:#6B4E00}.gps.no{background:#FBE4DF;color:#8A2A1A}
+.mapa{background:#EEF2E6;border:1.5px solid var(--linea);border-radius:12px;overflow:hidden}
+.mapa svg{display:block;width:100%;height:auto}
+.grande{background:var(--papel);border-radius:var(--r);border:1.5px solid var(--linea);padding:14px;margin-top:6px}
+.grande .v{font-size:42px;font-weight:800;line-height:1;display:flex;align-items:center;gap:12px}
+.grande .v .punto{width:20px;height:20px}
+.tabla{width:100%;border-collapse:collapse;background:var(--papel);border-radius:var(--r);overflow:hidden;margin-top:6px}
+.tabla td{padding:10px 12px;border-bottom:1px solid var(--linea);font-size:15px}
+.tabla td.d{text-align:right;font-weight:700;white-space:nowrap}
+.tabla tr:last-child td{border-bottom:0}
+.accion{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--papel);border-top:1px solid var(--linea);padding:9px 14px calc(env(safe-area-inset-bottom) + 9px);display:flex;gap:9px}
+.accion .btn{flex:1}.accion .btn.sec{flex:0 0 auto;width:auto;padding:14px 15px}
+dialog{border:0;border-radius:18px;padding:18px;max-width:380px;width:calc(100% - 32px)}
+dialog::backdrop{background:rgba(15,25,40,.5)}
+dialog .botones{display:flex;gap:10px;margin-top:14px}dialog .botones .btn{flex:1}
+.hoja{position:fixed;inset:0;z-index:20;background:var(--fondo);overflow:auto}
+.ingreso{min-height:100dvh;display:flex;flex-direction:column;justify-content:center;padding:26px 22px;max-width:440px;margin:0 auto}
+.marca{text-align:center;margin-bottom:22px}.marca img{width:92px;height:92px;border-radius:22px}
+.marca .n{font-size:34px;font-weight:800;letter-spacing:-.5px;color:var(--azul);margin-top:8px}
+.marca .s{color:var(--dorado);font-size:13px;letter-spacing:.2em;font-weight:700;margin-top:2px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"><p id="dlgTxt" style="margin:0;font-size:16px"></p><div class="botones"><button class="btn sec" id="dlgNo">Cancelar</button><button class="btn" id="dlgSi">Aceptar</button></div></dialog>
+<script>
+"use strict";
+/* =====================================================================
+   AGRAMORI CAMPO — app del celular
+   - Funciona sin internet: todo se guarda primero en el celular (IndexedDB).
+   - Cuando hay señal envía solo lo pendiente. Cada registro tiene un código
+     único: reenviar no duplica.
+   - Dos módulos: JORNALES (día, persona, comidas y actividades) y MONITOREO
+     de cítricos (plan del día, ruta en W, árboles con GPS y recorrido).
+   ===================================================================== */
+const VERSION = "__VERSION__";
+const CONTEOS = ["ab_terminal","at_terminal","ab_canica","at_canica","ab_pinpon","at_pinpon","ab_tenis","at_tenis"];
+const SI_NO = ["mg_hoja","mg_fruto","flor","afidos","diaphorina","trips","caida_petalo_limpia","caida_petalo_antracnosis"];
+const ESTADOS = [{k:"terminal",n:"Terminal"},{k:"canica",n:"Canica"},{k:"pinpon",n:"Pinpón"},{k:"tenis",n:"Tenis"}];
+const OPC_MUESTREO = [0.03,0.035,0.04,0.045,0.05];
+
+/* ------------------------------------------------------------------ almacenamiento */
+const DB = {
+  db:null,
+  abrir(){return new Promise((ok,mal)=>{const r=indexedDB.open("agramori_campo",1);
+    r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore("kv");d.createObjectStore("dias",{keyPath:"id"});d.createObjectStore("visitas",{keyPath:"id"});};
+    r.onsuccess=()=>{DB.db=r.result;ok();};r.onerror=()=>mal(r.error);});},
+  _p(q){return new Promise((ok,mal)=>{q.onsuccess=()=>ok(q.result);q.onerror=()=>mal(q.error);});},
+  _s(n,m){return DB.db.transaction(n,m).objectStore(n);},
+  leer(n,k){return DB._p(DB._s(n,"readonly").get(k));},
+  todos(n){return DB._p(DB._s(n,"readonly").getAll());},
+  guardar(n,v,k){return DB._p(k===undefined?DB._s(n,"readwrite").put(v):DB._s(n,"readwrite").put(v,k));},
+  borrar(n,k){return DB._p(DB._s(n,"readwrite").delete(k));},
+};
+
+/* ------------------------------------------------------------------ estado */
+const S = {sesion:null,cat:null,finca:null,modulo:"jornales",ultimoEnvio:null,sincronizando:false,sinServidor:false,errorEnvio:null,sesionVencida:false,pend:{dias:0,visitas:0},instalar:null};
+const $=(q)=>document.querySelector(q);
+const app=$("#app");
+const esc=(s)=>String(s??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=(n,d=2)=>Number(n||0).toLocaleString("es-CO",{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=(n)=>(Number(n||0)*100).toLocaleString("es-CO",{maximumFractionDigits:1})+" %";
+const hoy=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);};
+const ahoraLocal=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,19);};
+const fechaBonita=(f)=>new Date(f+"T12:00:00").toLocaleDateString("es-CO",{weekday:"short",day:"numeric",month:"short"});
+const uuid=()=>(crypto.randomUUID?crypto.randomUUID():"id-"+Date.now()+"-"+Math.random().toString(16).slice(2));
+const finca=()=>S.cat&&S.cat.fincas.find((f)=>f.cod===S.finca);
+const minutos=(h)=>{const [a,b]=String(h||"0:0").split(":").map(Number);return a*60+b;};
+const hhmm=(m)=>String(Math.floor(m/60)%24).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+const sinTildes=(t)=>String(t||"").normalize("NFKD").replace(/[̀-ͯ]/g,"").toUpperCase();
+
+/* ------------------------------------------------------------------ reglas de la finca (igual que en el PC) */
+function actividadesPermitidas(ub){
+  const c=S.cat.comun, f=finca();
+  const cult=new Set(String(ub.cultivo_cod||"").split(",").filter(Boolean));
+  const rubros=new Map(c.matriz.filter((m)=>m.area===ub.area).map((m)=>[Number(m.cod),m.rubro]));
+  const activas=new Set(f.activas);
+  return c.actividades.filter((a)=>rubros.has(Number(a.cod))&&activas.has(Number(a.cod))&&(()=>{
+    const ca=String(a.cultivos||"TODOS").toUpperCase();
+    if(ca==="TODOS"||!cult.size)return true;
+    return ca.split(",").some((x)=>cult.has(x.trim()));})()).map((a)=>({...a,rubro_m:rubros.get(Number(a.cod))}));
+}
+function costeo(act,ub){
+  const ar=S.cat.comun.areas.find((x)=>x.area===ub.area)||{};
+  const rubro=(act.rubro_m==="*"||!act.rubro_m)?ar.rubro_defecto:act.rubro_m;
+  return {ceco:ar.ceco||"",rubro:rubro||"",descripcion:ar.descripcion||""};
+}
+function objetivosDe(ub){
+  const cult=new Set(String(ub.cultivo_cod||"").split(",").filter(Boolean));
+  return S.cat.comun.objetivos.filter((o)=>{const c=String(o.cultivos||"TODOS");return c==="TODOS"||!cult.size||c.split(",").some((x)=>cult.has(x.trim()));});
+}
+
+/* ------------------------------------------------------------------ cálculos del monitoreo (fórmulas de JP_Citrus) */
+function nivel(v,a,r){return v>=r?"ROJO":v>=a?"AMARILLO":"VERDE";}
+function meta(lote,pctM){return Math.ceil(lote.plantas*pctM-1e-9)||0;}
+function calcular(v,lote){
+  const ar=v.arboles, ev=ar.length, p=lote.param;
+  const campo=ev*p.frutos_por_arbol*p.factor_lupa;
+  const ab=(a)=>a.ab_terminal+a.ab_canica+a.ab_pinpon+a.ab_tenis, at=(a)=>a.at_terminal+a.at_canica+a.at_pinpon+a.at_tenis;
+  const cuenta=(f)=>ar.filter(f).length;
+  const r={ev,meta:meta(lote,v.pct_muestreo),campo,sab:ar.reduce((t,a)=>t+ab(a),0),sat:ar.reduce((t,a)=>t+at(a),0)};
+  r.umbral=campo?(r.sab+r.sat)/campo:0;
+  r.dia=ev?cuenta((a)=>a.diaphorina)/ev:0; r.afi=ev?cuenta((a)=>a.afidos)/ev:0; r.tri=ev?cuenta((a)=>a.trips)/ev:0;
+  r.flor=ev?cuenta((a)=>a.flor)/ev:0; r.mgh=ev?cuenta((a)=>a.mg_hoja)/ev:0; r.mgf=ev?cuenta((a)=>a.mg_fruto)/ev:0;
+  r.ncp=cuenta((a)=>a.caida_petalo_limpia||a.caida_petalo_antracnosis);
+  r.ant=r.ncp?cuenta((a)=>a.caida_petalo_antracnosis)/r.ncp:null;
+  r.s_ac=nivel(r.umbral,p.acaros_alerta,p.acaros_aplicacion); r.s_dia=nivel(r.dia,p.diaph_alerta,p.diaph_aplicacion);
+  r.s_afi=nivel(r.afi,p.afidos_alerta,p.afidos_aplicacion); r.s_tri=nivel(r.tri,p.trips_alerta,p.trips_aplicacion);
+  r.s_ant=r.ant===null?"GRIS":nivel(r.ant,p.antrac_alerta,p.antrac_aplicacion);
+  return r;
+}
+
+/* ------------------------------------------------------------------ geometría: metros, lote donde estoy, ruta en W */
+const R_T=6371000;
+function aMetros(lon,lat,lat0,lon0){return [(lon-lon0)*Math.PI/180*R_T*Math.cos(lat0*Math.PI/180),(lat-lat0)*Math.PI/180*R_T];}
+function deMetros(x,y,lat0,lon0){return [lon0+x/(R_T*Math.cos(lat0*Math.PI/180))*180/Math.PI,lat0+y/R_T*180/Math.PI];}
+function dist(a,b){const lat0=(a[1]+b[1])/2;const p=aMetros(a[0],a[1],lat0,a[0]),q=aMetros(b[0],b[1],lat0,a[0]);return Math.hypot(q[0]-p[0],q[1]-p[1]);}
+function rumbo(a,b){const lat0=a[1];const q=aMetros(b[0],b[1],lat0,a[0]);return (Math.atan2(q[0],q[1])*180/Math.PI+360)%360;}
+const PUNTOS_CARD=["norte","noreste","este","sureste","sur","suroeste","oeste","noroeste"];
+function dentro(pt,anillo){let d=false;for(let i=0,j=anillo.length-1;i<anillo.length;j=i++){const xi=anillo[i][0],yi=anillo[i][1],xj=anillo[j][0],yj=anillo[j][1];
+  if(((yi>pt[1])!==(yj>pt[1]))&&(pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi))d=!d;}return d;}
+function loteDe(pt){const pol=(finca()||{}).poligonos||{};for(const [l,partes] of Object.entries(pol))if(partes.some((a)=>dentro(pt,a)))return l;return null;}
+function rutaW(lote,n){
+  const partes=(finca().poligonos||{})[lote]; if(!partes||!partes.length||!n)return [];
+  const anillo=partes.reduce((a,b)=>b.length>a.length?b:a);
+  const lat0=anillo.reduce((t,p)=>t+p[1],0)/anillo.length, lon0=anillo.reduce((t,p)=>t+p[0],0)/anillo.length;
+  const m=anillo.map((p)=>aMetros(p[0],p[1],lat0,lon0));
+  const xs=m.map((p)=>p[0]),ys=m.map((p)=>p[1]);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const ancho=x1-x0,alto=y1-y0,mg=0.12;
+  const W=[[0,0],[.25,1],[.5,0],[.75,1],[1,0]];
+  const v=W.map(([u,w])=>ancho>=alto?[x0+ancho*(mg+u*(1-2*mg)),y1-alto*(mg+w*(1-2*mg))]:[x0+ancho*(mg+w*(1-2*mg)),y1-alto*(mg+u*(1-2*mg))]);
+  const tramos=[];let L=0;for(let i=1;i<v.length;i++){const l=Math.hypot(v[i][0]-v[i-1][0],v[i][1]-v[i-1][1]);tramos.push([v[i-1],v[i],l]);L+=l;}
+  const cx=m.reduce((t,p)=>t+p[0],0)/m.length,cy=m.reduce((t,p)=>t+p[1],0)/m.length;
+  const out=[];
+  for(let k=0;k<n;k++){let s=(k+.5)/n*L,p=null;for(const [a,b,l] of tramos){if(s<=l){p=[a[0]+(b[0]-a[0])*s/l,a[1]+(b[1]-a[1])*s/l];break;}s-=l;}
+    if(!p)p=v[v.length-1].slice();
+    for(let t=0;t<10&&!dentro(p,m);t++)p=[p[0]+(cx-p[0])*.2,p[1]+(cy-p[1])*.2];
+    out.push(deMetros(p[0],p[1],lat0,lon0));}
+  return out;
+}
+
+/* ------------------------------------------------------------------ GPS y recorrido */
+const GPS={watch:null,ultimo:null,lock:null,visita:null};
+async function encenderGPS(visitaId){
+  GPS.visita=visitaId;
+  if(!("geolocation" in navigator))return;
+  if(GPS.watch===null)GPS.watch=navigator.geolocation.watchPosition(nuevaPosicion,(e)=>{GPS.error=e.message;pintarGPS();},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+  try{if("wakeLock" in navigator&&!GPS.lock)GPS.lock=await navigator.wakeLock.request("screen");}catch(e){}
+}
+function apagarGPS(){if(GPS.watch!==null)navigator.geolocation.clearWatch(GPS.watch);GPS.watch=null;GPS.visita=null;try{GPS.lock&&GPS.lock.release();}catch(e){}GPS.lock=null;}
+document.addEventListener("visibilitychange",async()=>{if(document.visibilityState==="visible"&&GPS.visita&&!GPS.lock){try{GPS.lock=await navigator.wakeLock.request("screen");}catch(e){}}});
+let guardandoPunto=Promise.resolve();
+function nuevaPosicion(p){
+  GPS.ultimo={lon:p.coords.longitude,lat:p.coords.latitude,prec:p.coords.accuracy,t:Date.now()};GPS.error=null;
+  pintarGPS();
+  if(!GPS.visita||p.coords.accuracy>35)return;
+  guardandoPunto=guardandoPunto.then(async()=>{
+    const v=await DB.leer("visitas",GPS.visita); if(!v||v.estado!=="en_curso")return;
+    const r=v.recorrido; const t=Math.round((Date.now()-new Date(r.inicio_ms).getTime())/1000);
+    const ult=r.puntos[r.puntos.length-1]; const pt=[+GPS.ultimo.lon.toFixed(6),+GPS.ultimo.lat.toFixed(6),t];
+    if(ult&&dist(ult,pt)<5&&t-ult[2]<30)return;
+    r.puntos.push(pt); await DB.guardar("visitas",v);
+    if(pantalla.actual==="visita"&&pantalla.visitaId===v.id)pintarMapaVisita(v);
+  });
+}
+function resumenRecorrido(v){
+  const P=v.recorrido.puntos; let m=0; const lotes={};
+  for(let i=1;i<P.length;i++){const d=dist(P[i-1],P[i]),dt=P[i][2]-P[i-1][2];if(dt>600)continue;m+=d;const l=loteDe(P[i]);if(l){(lotes[l]||={minutos:0,metros:0});lotes[l].minutos+=dt/60;lotes[l].metros+=d;}}
+  for(const l of Object.values(lotes)){l.minutos=Math.round(l.minutos*10)/10;l.metros=Math.round(l.metros);}
+  return {km:Math.round(m/10)/100,lotes};
+}
+
+/* ------------------------------------------------------------------ comunicación con el servidor */
+async function api(ruta,cuerpo){
+  const ctl=new AbortController(),reloj=setTimeout(()=>ctl.abort(),30000);let r;
+  try{r=await fetch(ruta,{method:cuerpo?"POST":"GET",headers:Object.assign({"Content-Type":"application/json"},S.sesion?{Authorization:"Bearer "+S.sesion.token}:{}),body:cuerpo?JSON.stringify(cuerpo):undefined,signal:ctl.signal});}
+  catch(e){const err=new Error("Sin conexión con el servidor");err.red=true;throw err;}finally{clearTimeout(reloj);}
+  let d={};try{d=await r.json();}catch{}
+  if(!r.ok||d.ok===false){const err=new Error(d.error||("Error "+r.status));err.status=r.status;throw err;}
+  return d;
+}
+async function contarPendientes(){
+  const ds=await DB.todos("dias"),vs=await DB.todos("visitas");
+  S.pend={dias:ds.filter((d)=>d.estado==="listo"&&d.ver!==d.verEnv).length,visitas:vs.filter((v)=>v.estado==="terminada"&&v.ver!==v.verEnv).length};
+}
+let temporizador=null;
+function programarEnvio(ms=1200){contarPendientes().then(pintarAviso);clearTimeout(temporizador);temporizador=setTimeout(sincronizar,ms);}
+async function sincronizar(){
+  if(S.sincronizando||!S.sesion)return;
+  await contarPendientes();
+  if(!S.pend.dias&&!S.pend.visitas){pintarAviso();return;}
+  if(!navigator.onLine){S.sinServidor=true;pintarAviso();return;}
+  S.sincronizando=true;S.errorEnvio=null;pintarAviso();
+  try{
+    const dias=(await DB.todos("dias")).filter((d)=>d.estado==="listo"&&d.ver!==d.verEnv);
+    const porFinca={};for(const d of dias)(porFinca[d.finca]||=[]).push(d);
+    for(const [cod,lista] of Object.entries(porFinca)){
+      for(let i=0;i<lista.length;i+=30){
+        const grupo=lista.slice(i,i+30);const vers=grupo.map((d)=>d.ver);
+        await api("/api/sincronizar",{finca:cod,dias:grupo.map((d)=>({fecha:d.fecha,persona_id:d.persona_id,comidas:d.comidas,bloques:d.bloques}))});
+        for(let j=0;j<grupo.length;j++){const d2=await DB.leer("dias",grupo[j].id);if(d2){d2.verEnv=vers[j];d2.enviadoEn=new Date().toISOString();await DB.guardar("dias",d2);}}
+      }
+    }
+    const visitas=(await DB.todos("visitas")).filter((v)=>v.estado==="terminada"&&v.ver!==v.verEnv);
+    for(const v of visitas){
+      const ver=v.ver;
+      await api("/api/sincronizar",{finca:v.finca,visitas:[{id:v.id,ubicacion:v.ubicacion,fecha:v.fecha,pct_muestreo:v.pct_muestreo,monitor:v.monitor,observaciones:v.observaciones,
+        hora_inicio:v.hora_inicio,hora_fin:v.hora_fin,arboles:v.arboles,recorrido:{inicio:v.hora_inicio,fin:v.hora_fin,puntos:v.recorrido.puntos,...resumenRecorrido(v)}}]});
+      const v2=await DB.leer("visitas",v.id);if(v2){v2.verEnv=ver;v2.enviadoEn=new Date().toISOString();await DB.guardar("visitas",v2);}
+    }
+    S.ultimoEnvio=new Date().toISOString();await DB.guardar("kv",S.ultimoEnvio,"ultimoEnvio");S.sinServidor=false;S.sesionVencida=false;
+  }catch(e){if(e.red)S.sinServidor=true;else if(e.status===401)S.sesionVencida=true;else S.errorEnvio=e.message;}
+  finally{S.sincronizando=false;await contarPendientes();pintarAviso();if(pantalla.actual==="inicio")pantallaInicio();}
+}
+async function actualizarCatalogo(){
+  if(!S.sesion||!navigator.onLine)return false;
+  try{const c=await api("/api/catalogo");S.cat={comun:c.comun,fincas:c.fincas,generado:c.generado};await DB.guardar("kv",S.cat,"catalogo");
+    if(!finca())S.finca=(S.cat.fincas[0]||{}).cod;return true;}
+  catch(e){if(e.status===401){S.sesionVencida=true;pintarAviso();}return false;}
+}
+function pintarAviso(){
+  const el=$("#aviso");if(!el)return;
+  const n=S.pend.dias,nv=S.pend.visitas,hay=n||nv;
+  const partes=[];if(n)partes.push(`${n} ${n===1?"día":"días"} de jornales`);if(nv)partes.push(`${nv} ${nv===1?"visita":"visitas"}`);
+  const cuantos=partes.join(" y ");let clase,html;
+  if(S.sesionVencida){clase="err";html=`<div><b>Tu sesión venció</b>Ingresa de nuevo para enviar. No se pierde nada.</div><button id="reIng">Ingresar</button>`;}
+  else if(S.sincronizando){clase="env";html=`<div><b>Enviando ${cuantos}…</b>No cierres la app.</div>`;}
+  else if(hay&&(S.sinServidor||!navigator.onLine)){clase="pend";html=`<div><b>Sin señal · por enviar: ${cuantos}</b>Está guardado en este celular y se envía solo cuando vuelva la señal.</div>`;}
+  else if(hay&&S.errorEnvio){clase="err";html=`<div><b>No se pudo enviar: ${esc(S.errorEnvio)}</b>${cuantos} siguen guardados aquí.</div><button id="envYa">Reintentar</button>`;}
+  else if(hay){clase="pend";html=`<div><b>${cuantos} por enviar</b>Se envía en unos segundos.</div><button id="envYa">Enviar ahora</button>`;}
+  else{const h=S.ultimoEnvio?new Date(S.ultimoEnvio).toLocaleString("es-CO",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):null;
+    clase="ok";html=`<div><b>Todo enviado</b>${h?"Último envío: "+h:"Lo que captures se guarda aquí y se envía solo."}${navigator.onLine?"":" · Ahora sin señal."}</div>`;}
+  el.className=clase;el.innerHTML=html;
+  const b=$("#envYa");if(b)b.onclick=()=>{S.errorEnvio=null;sincronizar();};
+  const ri=$("#reIng");if(ri)ri.onclick=()=>pantallaIngreso(true);
+}
+
+/* ------------------------------------------------------------------ navegación */
+const pantalla={actual:null};
+function marco(titulo,cuerpo,atras,sub){
+  const fs=(S.cat&&S.cat.fincas)||[];
+  app.innerHTML=`<header>${atras?`<button id="atras" aria-label="Volver">◀</button>`:`<img src="/icon-192.png" alt="" style="width:30px;height:30px;border-radius:8px">`}
+    <div class="t">${esc(titulo)}${sub?`<small>${esc(sub)}</small>`:""}</div>
+    ${!atras&&fs.length>1?`<select id="selFinca" aria-label="Finca">${fs.map((f)=>`<option value="${esc(f.cod)}" ${f.cod===S.finca?"selected":""}>${esc(f.nombre)}</option>`).join("")}</select>`:""}
+    </header><div id="aviso"></div><main>${cuerpo}</main>`;
+  if(atras)$("#atras").onclick=atras;
+  const sf=$("#selFinca");if(sf)sf.onchange=async()=>{S.finca=sf.value;await DB.guardar("kv",S.finca,"finca");pantallaInicio();};
+  pintarAviso();window.scrollTo(0,0);
+}
+function confirmar(texto,si="Aceptar",no="Cancelar",peligro=false){return new Promise((ok)=>{const d=$("#dlg");$("#dlgTxt").textContent=texto;$("#dlgSi").textContent=si;$("#dlgNo").textContent=no;
+  $("#dlgNo").classList.toggle("oculto",!no);$("#dlgSi").classList.toggle("peligro",peligro);$("#dlgSi").onclick=()=>{d.close();ok(true);};$("#dlgNo").onclick=()=>{d.close();ok(false);};d.showModal();});}
+const avisar=(t)=>confirmar(t,"Entendido","");
+
+/* ------------------------------------------------------------------ ingreso */
+function pantallaIngreso(reingreso=false){
+  pantalla.actual="ingreso";
+  app.innerHTML=`<div class="ingreso"><div class="marca"><img src="/icon-192.png" alt=""><div class="n">AGRAMORI</div><div class="s">CAMPO</div></div>
+    <form id="f" autocomplete="on"><label class="c" for="u">Usuario</label>
+    <input class="t" id="u" name="username" autocapitalize="none" autocomplete="username" value="${esc(S.sesion?.usuario?.usuario||"")}" required>
+    <label class="c" for="c">Clave</label><input class="t" id="c" name="password" type="password" autocomplete="current-password" required>
+    <div style="height:16px"></div><button class="btn" id="b">Ingresar</button><div class="err-txt" id="e" role="alert"></div></form>
+    <p class="nota" style="text-align:center;margin-top:20px">Usa el mismo usuario de AGRAMORI. La primera vez necesitas señal; después puedes trabajar sin señal y todo se envía cuando vuelva.</p>
+    ${reingreso?`<button class="btn sec" id="cancelar" style="margin-top:8px">Volver</button>`:""}</div>`;
+  if(reingreso)$("#cancelar").onclick=pantallaInicio;
+  $("#f").onsubmit=async(ev)=>{ev.preventDefault();const b=$("#b");b.disabled=true;b.textContent="Ingresando…";$("#e").textContent="";
+    const anterior=S.sesion;
+    try{S.sesion=null;const r=await api("/api/ingresar",{usuario:$("#u").value,clave:$("#c").value});
+      await contarPendientes();
+      if(anterior&&anterior.usuario.usuario!==r.usuario.usuario&&(S.pend.dias||S.pend.visitas)){S.sesion=anterior;throw new Error("Hay datos sin enviar de "+anterior.usuario.nombre+". Ingresa con ese usuario para enviarlos.");}
+      S.sesion={token:r.token,usuario:r.usuario,vence:r.vence};S.cat={comun:r.comun,fincas:r.fincas,generado:r.generado};
+      if(!finca())S.finca=(r.fincas[0]||{}).cod;S.sesionVencida=false;
+      await DB.guardar("kv",S.sesion,"sesion");await DB.guardar("kv",S.cat,"catalogo");await DB.guardar("kv",S.finca,"finca");
+      pantallaInicio();sincronizar();}
+    catch(e){if(!S.sesion)S.sesion=anterior;$("#e").textContent=e.red?"No hay señal. Para ingresar la primera vez necesitas internet.":e.message;b.disabled=false;b.textContent="Ingresar";}};
+}
+
+/* ------------------------------------------------------------------ inicio */
+async function pantallaInicio(){
+  pantalla.actual="inicio";await contarPendientes();
+  if(GPS.watch!==null&&!GPS.visita)apagarGPS();   // GPS solo mientras hay una visita en curso
+  const f=finca();
+  if(!f){marco("AGRAMORI Campo",`<div class="vacio">No tienes fincas asignadas.</div>`);return;}
+  if(f.error){marco(f.nombre,`<div class="vacio">${esc(f.error)}</div>`);return;}
+  const hayCit=(f.citricos||[]).length>0; if(!hayCit)S.modulo="jornales";
+  const cuerpo=`${hayCit?`<div class="pestanas"><button id="mJ" aria-pressed="${S.modulo==="jornales"}">👷 Jornales</button><button id="mM" aria-pressed="${S.modulo==="monitoreo"}">🍋 Monitoreo</button></div>`:""}
+    <div id="modulo"></div>
+    <div class="pie">Ingresaste como <b>${esc(S.sesion.usuario.nombre)}</b><br>
+    ${S.instalar?`<button id="instalar">Instalar en este celular</button><br>`:""}
+    <button id="actCat">Actualizar listas</button> <button id="salir">Cerrar sesión</button>
+    <div style="margin-top:4px">Versión ${VERSION}${S.cat.generado?" · listas del "+new Date(S.cat.generado).toLocaleDateString("es-CO",{day:"numeric",month:"short"}):""}</div></div>`;
+  marco(f.nombre,cuerpo,null,"AGRAMORI Campo");
+  if(hayCit){$("#mJ").onclick=()=>{S.modulo="jornales";pantallaInicio();};$("#mM").onclick=()=>{S.modulo="monitoreo";pantallaInicio();};}
+  if(S.modulo==="monitoreo")await moduloMonitoreo();else await moduloJornales();
+  if($("#instalar"))$("#instalar").onclick=async()=>{S.instalar.prompt();await S.instalar.userChoice;S.instalar=null;pantallaInicio();};
+  $("#actCat").onclick=async()=>{if(!navigator.onLine)return avisar("Necesitas señal para actualizar las listas.");
+    const ok=await actualizarCatalogo();await avisar(ok?"Listas actualizadas: personal, lotes, actividades, equipos e insumos.":"No se pudo actualizar. Revisa la señal.");pantallaInicio();};
+  $("#salir").onclick=async()=>{if(S.pend.dias||S.pend.visitas)return avisar("Hay datos sin enviar. Espera a tener señal y que el aviso diga «Todo enviado».");
+    if(await confirmar("¿Cerrar sesión en este celular?","Cerrar sesión")){S.sesion=null;await DB.borrar("kv","sesion");pantallaIngreso();}};
+}
+
+/* ============================================================== JORNALES */
+async function moduloJornales(){
+  const dias=(await DB.todos("dias")).filter((d)=>d.finca===S.finca).sort((a,b)=>(b.fecha+b.creado).localeCompare(a.fecha+a.creado)).slice(0,60);
+  const el=$("#modulo");
+  el.innerHTML=`<button class="btn" id="nuevoDia">＋ Registrar día de un trabajador</button>
+    <h2>Días en este celular</h2>${dias.map((d)=>{const h=d.bloques.reduce((t,b)=>t+b.horas,0);
+      const chip=d.estado==="borrador"?`<span class="chip borr">Sin guardar</span>`:d.ver!==d.verEnv?`<span class="chip pend">Por enviar</span>`:`<span class="chip env">Enviado</span>`;
+      return `<button class="tarjeta" data-id="${d.id}"><div class="fila"><span class="g">${esc(d.persona)}</span>${chip}</div>
+        <div class="meta">${fechaBonita(d.fecha)} · ${d.bloques.length} ${d.bloques.length===1?"actividad":"actividades"} · ${fmt(h)} h · ${d.comidas} comidas</div></button>`;}).join("")
+      ||`<div class="vacio">Todavía no hay días registrados.<br>Toca <b>Registrar día</b> para empezar.</div>`}`;
+  $("#nuevoDia").onclick=()=>editarDia(null);
+  el.querySelectorAll(".tarjeta").forEach((b)=>b.onclick=()=>editarDia(b.dataset.id));
+}
+
+async function editarDia(id){
+  const f=finca();
+  let d=id?await DB.leer("dias",id):{id:uuid(),finca:S.finca,fecha:hoy(),persona_id:null,persona:"",comidas:3,bloques:[],estado:"borrador",ver:0,verEnv:null,creado:new Date().toISOString()};
+  const enviado=d.estado==="listo"&&d.ver===d.verEnv;
+  pantalla.actual="dia";
+  const pintar=()=>{
+    const total=d.bloques.reduce((t,b)=>t+b.horas,0);
+    marco(enviado?"Día enviado":"Día de trabajo",`
+      ${enviado?`<p class="nota">Este día ya se envió a AGRAMORI. Las correcciones se hacen en el PC.</p>`:""}
+      <div class="fila2"><div><label class="c" for="fe">Fecha</label><input class="t" id="fe" type="date" value="${d.fecha}" max="${hoy()}" ${enviado?"disabled":""}></div>
+      <div><label class="c">Comidas en la finca</label><div class="seg" id="com">${[0,1,2,3].map((n)=>`<button data-n="${n}" aria-pressed="${d.comidas===n}" ${enviado?"disabled":""}>${n}</button>`).join("")}</div></div></div>
+      <label class="c" for="pe">Trabajador</label>
+      <input class="t" id="buscaP" placeholder="Escribe para buscar…" ${enviado?"disabled":""} style="margin-bottom:6px">
+      <select class="t" id="pe" ${enviado?"disabled":""}><option value="">— Escoge —</option>${f.personal.map((p)=>`<option value="${p.persona_id}" ${p.persona_id===d.persona_id?"selected":""}>${esc(p.nombre)}</option>`).join("")}</select>
+      <h2>Actividades del día</h2>
+      <div id="lista">${d.bloques.map((b,i)=>`<div class="act"><div class="d"><b>${esc(b.hora_entrada)}–${esc(b.hora_salida)} · ${esc(b.cod+"-"+b.actividad)}</b><br>
+        ${esc(b.ubicacion)} · ${fmt(b.horas)} h${b.cantidad?` · ${fmt(b.cantidad,1)} ${esc(b.unidad||"")}`:""}
+        ${b.equipo_1?`<br>🚜 ${esc(b.equipo_1)}${b.producto?` (${esc(b.producto)} ${fmt(b.cant_producto,1)} ${esc(b.unidad_producto||"")})`:""}`:b.producto?`<br>🧪 ${esc(b.producto)} ${fmt(b.cant_producto,1)} ${esc(b.unidad_producto||"")}`:""}
+        ${b.equipo_2?` + ${esc(b.equipo_2)}${b.producto_2?` (${esc(b.producto_2)} ${fmt(b.cant_producto_2,1)} ${esc(b.unidad_producto_2||"")})`:""}`:""}
+        ${b.objetivo?`<br>🎯 ${esc(b.objetivo)}`:""}${b.observacion?`<br><i>${esc(b.observacion)}</i>`:""}</div>
+        ${enviado?"":`<button data-q="${i}">Quitar</button>`}</div>`).join("")||`<div class="vacio" style="padding:16px">Agrega una o varias actividades.</div>`}</div>
+      <div class="total"><span>Total del día</span><span class="num">${fmt(total)} h</span></div>
+      ${total>12?`<p class="err-txt">Más de 12 horas en el día: revisa los horarios.</p>`:""}
+      ${enviado?"":`<div style="height:10px"></div><button class="btn sec" id="agregar">＋ Agregar actividad</button>`}
+      ${!enviado&&id?`<button class="btn sec" id="borrarDia" style="margin-top:22px;border-color:var(--rojo);color:var(--rojo)">Borrar este día del celular</button>`:""}
+      ${enviado?"":`<div class="accion"><button class="btn" id="guardarDia">💾 Guardar día</button></div>`}`,
+      async()=>{if(!enviado&&d.bloques.length&&d.estado==="borrador"&&!(await confirmar("¿Salir sin guardar el día? Lo que agregaste queda como «Sin guardar».","Salir","Seguir aquí")))return;if(!enviado&&d.bloques.length)await DB.guardar("dias",d);pantallaInicio();});
+    if(enviado)return;
+    $("#fe").onchange=()=>{d.fecha=$("#fe").value;};
+    $("#com").querySelectorAll("button").forEach((b)=>b.onclick=()=>{d.comidas=Number(b.dataset.n);$("#com").querySelectorAll("button").forEach((x)=>x.setAttribute("aria-pressed",x===b));});
+    $("#buscaP").oninput=()=>{const t=sinTildes($("#buscaP").value);const s=$("#pe");[...s.options].forEach((o,i)=>{if(i)o.hidden=t&&!sinTildes(o.textContent).includes(t);});
+      const vis=[...s.options].filter((o,i)=>i&&!o.hidden);if(vis.length===1){s.value=vis[0].value;s.onchange();}};
+    $("#pe").onchange=()=>{const p=f.personal.find((x)=>String(x.persona_id)===$("#pe").value);d.persona_id=p?p.persona_id:null;d.persona=p?p.nombre:"";};
+    $("#lista").querySelectorAll("button[data-q]").forEach((b)=>b.onclick=()=>{d.bloques.splice(Number(b.dataset.q),1);pintar();});
+    $("#agregar").onclick=()=>formActividad(d,pintar);
+    if($("#borrarDia"))$("#borrarDia").onclick=async()=>{if(await confirmar("¿Borrar este día del celular? No se ha enviado.","Borrar","Cancelar",true)){await DB.borrar("dias",d.id);pantallaInicio();}};
+    $("#guardarDia").onclick=async()=>{
+      if(!d.persona_id)return avisar("Escoge el trabajador.");
+      if(!d.bloques.length&&!(await confirmar(`¿Guardar solo las ${d.comidas} comidas, sin actividades?`,"Guardar")))return;
+      const otros=(await DB.todos("dias")).filter((x)=>x.id!==d.id&&x.finca===d.finca&&x.fecha===d.fecha&&x.persona_id===d.persona_id);
+      for(const o of otros)for(const b of o.bloques)for(const n of d.bloques)if(!(n.hora_salida<=b.hora_entrada||n.hora_entrada>=b.hora_salida))
+        return avisar(`Se cruza con ${b.cod}-${b.actividad} (${b.hora_entrada}–${b.hora_salida}) que ya registraste para ${d.persona} ese día.`);
+      d.estado="listo";d.ver=(d.ver||0)+1;await DB.guardar("dias",d);
+      await avisar(`Guardado: ${d.persona}, ${d.bloques.length} actividades y ${d.comidas} comidas.`);
+      programarEnvio(300);pantallaInicio();};
+  };
+  pintar();
+}
+
+function formActividad(d,volver){
+  const f=finca();
+  const ult=d.bloques.length?d.bloques.reduce((a,b)=>b.hora_salida>a?b.hora_salida:a,"00:00"):null;
+  const ent=ult||"07:00", sal=ult?hhmm(Math.min(minutos(ult)+120,23*60+45)):"15:00";
+  const b={ubicacion:"",cod:null,hora_entrada:ent,hora_salida:sal,dos:false};
+  const hoja=document.createElement("div");hoja.className="hoja";document.body.appendChild(hoja);
+  const cerrar=()=>{hoja.remove();};
+  const opcProd=`<option value="">—</option>`+f.productos.map((p)=>`<option value="${esc(p.producto)}">${esc(p.producto)} (${esc(p.unidad||"")})</option>`).join("");
+  const opcEq=(fuera)=>`<option value="">—</option>`+f.equipos.filter((e)=>e.equipo!==fuera).map((e)=>`<option value="${esc(e.equipo)}">${esc(e.equipo)}</option>`).join("");
+  hoja.innerHTML=`<header><button id="hCerrar">✕</button><div class="t">Agregar actividad<small>${esc(d.persona||"Trabajador sin escoger")}</small></div></header><main>
+    <label class="c" for="hU">Ubicación (lote o instalación)</label>
+    <select class="t" id="hU"><option value="">— Escoge —</option>${f.ubicaciones.map((u)=>`<option value="${esc(u.ubicacion)}">${esc(u.ubicacion)} · ${esc(u.area)}${u.cultivo?" · "+esc(u.cultivo):""}</option>`).join("")}</select>
+    <label class="c" for="hA">Actividad</label><input class="t" id="hBA" placeholder="Número o nombre…" style="margin-bottom:6px" disabled>
+    <select class="t" id="hA" disabled><option value="">Primero la ubicación</option></select>
+    <div class="costeo oculto" id="hC"></div>
+    <div class="fila2"><div><label class="c" for="hE">Entrada</label><input class="t" id="hE" type="time" step="900" value="${ent}"></div>
+    <div><label class="c" for="hS">Salida</label><input class="t" id="hS" type="time" step="900" value="${sal}"></div></div>
+    <label class="c" for="hQ" id="hQl">Cantidad (opcional)</label><input class="t" id="hQ" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+    <div class="grupo">Equipo e insumo</div>
+    <select class="t" id="hEq1" aria-label="Equipo"><option value="">Equipo (opcional)</option>${opcEq("").replace('<option value="">—</option>',"")}</select>
+    <div class="fila3" style="margin-top:6px"><select class="t" id="hP1" aria-label="Insumo"><option value="">Insumo (opcional)</option>${opcProd.replace('<option value="">—</option>',"")}</select>
+      <input class="t" id="hC1" type="number" inputmode="decimal" min="0" step="any" placeholder="Cant." aria-label="Cantidad del insumo"></div>
+    <button class="tg" id="hDos" aria-pressed="false" style="margin-top:8px">Trabajó un 2º equipo (ej. tractor + estacionaria)</button>
+    <div class="oculto" id="hF2" style="margin-top:6px"><select class="t" id="hEq2" aria-label="Equipo 2"><option value="">Equipo 2</option>${opcEq("").replace('<option value="">—</option>',"")}</select>
+      <div class="fila3" style="margin-top:6px"><select class="t" id="hP2" aria-label="Insumo del equipo 2"><option value="">Insumo del equipo 2</option>${opcProd.replace('<option value="">—</option>',"")}</select>
+      <input class="t" id="hC2" type="number" inputmode="decimal" min="0" step="any" placeholder="Cant." aria-label="Cantidad del insumo 2"></div></div>
+    <div id="hObjW" class="oculto"><label class="c" for="hObj">Objetivo (plaga o enfermedad)</label><select class="t" id="hObj"></select></div>
+    <label class="c" for="hO">Observación</label><input class="t" id="hO" maxlength="300">
+    <div class="err-txt" id="hErr"></div>
+    <div class="accion"><button class="btn sec" id="hNo">Cancelar</button><button class="btn" id="hSi">Agregar</button></div></main>`;
+  let permitidas=[],ub=null,act=null;
+  const pintarActs=()=>{const t=sinTildes($("#hBA").value);const s=$("#hA");const v=s.value;
+    s.innerHTML=`<option value="">— Escoge —</option>`+permitidas.filter((a)=>!t||sinTildes(a.cod+" "+a.actividad).includes(t)).map((a)=>`<option value="${a.cod}">${a.cod}-${esc(a.actividad)}</option>`).join("");
+    if([...s.options].some((o)=>o.value===v))s.value=v;else if(s.options.length===2){s.selectedIndex=1;}s.onchange();};
+  $("#hU").onchange=()=>{ub=f.ubicaciones.find((u)=>u.ubicacion===$("#hU").value)||null;permitidas=ub?actividadesPermitidas(ub):[];
+    $("#hA").disabled=!ub;$("#hBA").disabled=!ub;$("#hBA").value="";pintarActs();
+    const obj=ub?objetivosDe(ub):[];$("#hObj").innerHTML=`<option value="">—</option>`+obj.map((o)=>`<option>${esc(o.nombre_comun)}</option>`).join("");};
+  $("#hBA").oninput=pintarActs;
+  $("#hA").onchange=()=>{act=permitidas.find((a)=>String(a.cod)===$("#hA").value)||null;
+    $("#hQl").textContent=act?`Cantidad (${act.unidad||"unidad"})${act.dato_extra?" · registrar: "+act.dato_extra:""}`:"Cantidad (opcional)";
+    $("#hObjW").classList.toggle("oculto",!(act&&["APLICACIÓN","MONITOREO"].includes(act.tipo_registro)));
+    const c=act&&ub?costeo(act,ub):null;$("#hC").classList.toggle("oculto",!c);if(c)$("#hC").innerHTML=`Se costea en <b>${esc(c.ceco)} → ${esc(c.rubro)} → ${esc(ub.ubicacion)}</b> · ${esc(act.tipo_registro||"")}`;};
+  $("#hDos").onclick=()=>{b.dos=!b.dos;$("#hDos").setAttribute("aria-pressed",b.dos);$("#hF2").classList.toggle("oculto",!b.dos);};
+  $("#hCerrar").onclick=cerrar;$("#hNo").onclick=cerrar;
+  $("#hSi").onclick=()=>{
+    const err=(t)=>{$("#hErr").textContent=t;};
+    if(!ub)return err("Escoge la ubicación.");if(!act)return err("Escoge la actividad.");
+    const e=$("#hE").value,s=$("#hS").value;const horas=(minutos(s)-minutos(e))/60;
+    if(!e||!s||horas<=0)return err("La hora de salida debe ser mayor que la de entrada.");
+    const choque=d.bloques.find((x)=>!(s<=x.hora_entrada||e>=x.hora_salida));
+    if(choque)return err(`Ese horario se cruza con ${choque.cod}-${choque.actividad} (${choque.hora_entrada}–${choque.hora_salida}).`);
+    const p1=$("#hP1").value,c1=Number($("#hC1").value||0),p2=b.dos?$("#hP2").value:"",c2=b.dos?Number($("#hC2").value||0):0,eq2=b.dos?$("#hEq2").value:"";
+    if(p1&&!(c1>0))return err("Escribe la cantidad del insumo.");
+    if(p2&&!(c2>0))return err("Escribe la cantidad del insumo del equipo 2.");
+    if(p2&&!eq2)return err("Escoge cuál fue el equipo 2.");
+    const un=(p)=>(f.productos.find((x)=>x.producto===p)||{}).unidad||null;
+    const c=costeo(act,ub);
+    d.bloques.push({id:uuid(),cod:Number(act.cod),actividad:act.actividad,ubicacion:ub.ubicacion,area:ub.area,ceco:c.ceco,rubro:c.rubro,descripcion:c.descripcion,
+      hora_entrada:e,hora_salida:s,horas:Math.round(horas*100)/100,cantidad:Number($("#hQ").value)||null,unidad:act.unidad||null,
+      equipo_1:$("#hEq1").value||null,producto:p1||null,cant_producto:c1||null,unidad_producto:p1?un(p1):null,
+      equipo_2:eq2||null,producto_2:p2||null,cant_producto_2:c2||null,unidad_producto_2:p2?un(p2):null,
+      objetivo:$("#hObjW").classList.contains("oculto")?null:($("#hObj").value||null),observacion:$("#hO").value.trim()||null});
+    d.bloques.sort((x,y)=>x.hora_entrada.localeCompare(y.hora_entrada));
+    if(d.estado==="listo"){d.estado="borrador";}
+    cerrar();volver();};
+}
+
+/* ============================================================== MONITOREO */
+function diasDesde(f){return f?Math.round((new Date(hoy()+"T12:00:00")-new Date(f+"T12:00:00"))/86400000):null;}
+async function moduloMonitoreo(){
+  const f=finca();const el=$("#modulo");
+  const vs=(await DB.todos("visitas")).filter((v)=>v.finca===S.finca).sort((a,b)=>(b.fecha+b.hora_inicio).localeCompare(a.fecha+a.hora_inicio));
+  const enCurso=vs.find((v)=>v.estado==="en_curso");
+  const peso={ROJO:3,AMARILLO:2,VERDE:1};
+  // La última visita de cada lote: la del servidor o una más reciente hecha en este celular
+  const lotesBase=f.citricos.map((l)=>{const loc=vs.filter((v)=>v.ubicacion===l.ubicacion&&v.estado==="terminada"&&v.arboles.length)[0];
+    if(loc&&(!l.ultima||loc.fecha>=l.ultima.fecha)){const c=calcular(loc,l);return {...l,ultima:{fecha:loc.fecha,arboles:c.ev,umbral:c.umbral,nivel:c.s_ac}};}return l;});
+  const lotes=[...lotesBase].sort((a,b)=>{const pa=a.ultima?peso[a.ultima.nivel]:4,pb=b.ultima?peso[b.ultima.nivel]:4;if(pa!==pb)return pb-pa;
+    return (diasDesde(b.ultima&&b.ultima.fecha)??999)-(diasDesde(a.ultima&&a.ultima.fecha)??999);});
+  const total=lotes.reduce((t,l)=>t+meta(l,l.param.pct_muestreo),0);
+  el.innerHTML=`${enCurso?`<button class="btn dor" id="seguir">▶ Seguir la visita de ${esc(enCurso.ubicacion)} (${enCurso.arboles.length} árboles)</button><div style="height:10px"></div>`:""}
+    <h2 style="margin-top:4px">Plan de muestreo · hoy</h2>
+    <p class="nota">Árboles a muestrear = plantas del lote × % de muestreo, redondeado hacia arriba. Primero el lote más urgente.</p>
+    ${lotes.map((l)=>{const u=l.ultima,dd=u?diasDesde(u.fecha):null;
+      return `<button class="tarjeta lote" data-l="${esc(l.ubicacion)}" ${enCurso?"disabled":""}><div class="fila"><span class="g">${esc(l.ubicacion)}</span><span class="num" style="font-size:24px;font-weight:800">${meta(l,l.param.pct_muestreo)}</span></div>
+        <div class="meta" style="display:flex;align-items:center;gap:6px"><span class="punto ${u?u.nivel:"GRIS"}"></span>${l.plantas} plantas · ${pct(l.param.pct_muestreo)} · ${u?`última hace ${dd} d (umbral ${fmt(u.umbral,2)})`:"sin visitas"}</div></button>`;}).join("")}
+    <div class="total"><span>Total del día</span><span class="num">${total} árboles</span></div>
+    <h2>Visitas en este celular</h2>
+    ${vs.slice(0,30).map((v)=>{const l=f.citricos.find((x)=>x.ubicacion===v.ubicacion);const c=l?calcular(v,l):null;
+      const chip=v.estado==="en_curso"?`<span class="chip curso">En curso</span>`:v.ver!==v.verEnv?`<span class="chip pend">Por enviar</span>`:`<span class="chip env">Enviada</span>`;
+      return `<button class="tarjeta vis" data-id="${v.id}"><div class="fila"><span class="g">${esc(v.ubicacion)}</span>${chip}</div>
+        <div class="meta" style="display:flex;align-items:center;gap:6px"><span class="punto ${c&&c.ev?c.s_ac:"GRIS"}"></span>${fechaBonita(v.fecha)} · ${c?c.ev:0} de ${c?c.meta:0} árboles · umbral ${fmt(c?c.umbral:0,3)}</div></button>`;}).join("")
+      ||`<div class="vacio">Todavía no hay visitas en este celular.</div>`}`;
+  if(enCurso)$("#seguir").onclick=()=>pantallaVisita(enCurso.id);
+  el.querySelectorAll(".lote").forEach((b)=>b.onclick=()=>nuevaVisita(b.dataset.l));
+  el.querySelectorAll(".vis").forEach((b)=>b.onclick=async()=>{const v=await DB.leer("visitas",b.dataset.id);if(v.estado==="en_curso")pantallaVisita(v.id);else pantallaResumen(v.id);});
+}
+
+function nuevaVisita(ubicacion){
+  const f=finca();const l=f.citricos.find((x)=>x.ubicacion===ubicacion);let pctM=l.param.pct_muestreo;
+  pantalla.actual="nueva";encenderGPS(null);
+  const opciones=[...new Set([...OPC_MUESTREO,pctM])].sort((a,b)=>a-b);
+  const pintar=()=>{marco("Nueva visita",`
+    <div class="grande" style="text-align:center"><div class="meta">${esc(ubicacion)} · ${l.plantas} plantas</div><div style="font-size:46px;font-weight:800" class="num">${meta(l,pctM)}</div><div class="meta">árboles a muestrear</div></div>
+    <label class="c">% de muestreo</label><div class="seg" id="pct">${opciones.map((o)=>`<button data-p="${o}" aria-pressed="${o===pctM}">${(o*100).toLocaleString("es-CO")}%</button>`).join("")}</div>
+    <label class="c" for="mon">Monitor</label><select class="t" id="mon"><option value="${esc(S.sesion.usuario.nombre)}">${esc(S.sesion.usuario.nombre)} (yo)</option>${f.personal.map((p)=>`<option>${esc(p.nombre)}</option>`).join("")}</select>
+    <p class="nota">${(f.poligonos||{})[ubicacion]?"La app reparte los árboles en una ruta en W dentro del lote y te guía al siguiente. Mantén la pantalla encendida para que el GPS grabe el recorrido.":"Este lote no tiene mapa cargado: se captura sin ruta guiada (el GPS igual guarda dónde está cada árbol)."}</p>
+    <div class="accion"><button class="btn" id="empezar">Empezar visita</button></div>`,pantallaInicio);
+    $("#pct").querySelectorAll("button").forEach((b)=>b.onclick=()=>{pctM=Number(b.dataset.p);pintar();});
+    $("#empezar").onclick=async()=>{
+      const n=meta(l,pctM);const ahora=ahoraLocal();
+      const v={id:uuid(),finca:S.finca,ubicacion,fecha:hoy(),pct_muestreo:pctM,monitor:$("#mon").value,observaciones:"",hora_inicio:ahora,hora_fin:null,
+        estado:"en_curso",arboles:[],plan:rutaW(ubicacion,n).map((p)=>[+p[0].toFixed(6),+p[1].toFixed(6)]),recorrido:{inicio_ms:Date.now(),puntos:[]},ver:0,verEnv:null};
+      // La ruta empieza por el extremo de la W más cercano a donde está el monitor
+      const g=GPS.ultimo;if(g&&v.plan.length>1&&dist([g.lon,g.lat],v.plan[v.plan.length-1])<dist([g.lon,g.lat],v.plan[0]))v.plan.reverse();
+      await DB.guardar("visitas",v);pantallaVisita(v.id);};
+  };pintar();
+}
+
+function arbolVacio(n){const a={numero_arbol:n,observaciones:""};CONTEOS.forEach((k)=>a[k]=0);SI_NO.forEach((k)=>a[k]=false);return a;}
+async function pantallaVisita(id,indice){
+  const v=await DB.leer("visitas",id);const f=finca();const l=f.citricos.find((x)=>x.ubicacion===v.ubicacion);
+  if(!l){await avisar("Este lote ya no está en las listas. Actualiza las listas.");return pantallaInicio();}
+  pantalla.actual="visita";pantalla.visitaId=id;encenderGPS(id);
+  const total=meta(l,v.pct_muestreo);
+  const i=indice??v.arboles.length;           // árbol que se está capturando (0 = primero)
+  const a=v.arboles[i]?{...v.arboles[i]}:arbolVacio(i+1);
+  const pet=a.caida_petalo_antracnosis?"ant":a.caida_petalo_limpia?"limpia":"no";
+  const tg=(k,n,alerta)=>`<button class="tg${alerta?" alerta":""}" data-k="${k}" aria-pressed="${!!a[k]}">${n}</button>`;
+  marco(`${v.ubicacion} · Árbol ${i+1}`,`
+    <div class="progreso"><div class="txt"><span>Árbol <b class="num">${i+1}</b> de ${total}</span><span class="meta">${v.arboles.length} guardados</span></div>
+      <div class="barra"><i style="width:${Math.min(100,v.arboles.length/Math.max(total,1)*100)}%"></i></div></div>
+    <div id="guia" class="guia oculto"></div>
+    <div class="mapa" id="mapaV"></div>
+    <div style="margin:6px 0"><span class="gps no" id="gpsE">Buscando GPS…</span></div>
+    <div class="grupo">Ácaros (lupa)</div>
+    <div class="cab"><span></span><span>Blanco AB</span><span>Tostador AT</span></div>
+    ${ESTADOS.map((e)=>`<div class="est"><span class="n">${e.n}</span>${["ab","at"].map((t)=>{const k=t+"_"+e.k;return `<div class="cont${a[k]?" con":""}" data-k="${k}"><button data-d="-1" aria-label="menos">−</button><input class="num" inputmode="numeric" pattern="[0-9]*" value="${a[k]}" aria-label="${t.toUpperCase()} ${e.n}"><button data-d="1" aria-label="más">+</button></div>`;}).join("")}</div>`).join("")}
+    <div class="grupo">Floración y pétalo</div>
+    <div class="toggles">${tg("flor","Flor")}</div>
+    <label class="c" style="margin-top:8px">Caída de pétalo</label>
+    <div class="seg" id="pet"><button data-p="no" aria-pressed="${pet==="no"}">No hay</button><button data-p="limpia" aria-pressed="${pet==="limpia"}">Limpia</button><button data-p="ant" aria-pressed="${pet==="ant"}">Con antracnosis</button></div>
+    <div class="grupo">Insectos</div><div class="toggles">${tg("diaphorina","Diaphorina",true)}${tg("afidos","Áfidos")}${tg("trips","Trips")}</div>
+    <div class="grupo">Enfermedades</div><div class="toggles">${tg("mg_hoja","Mancha grasienta hoja")}${tg("mg_fruto","Mancha grasienta fruto")}</div>
+    <label class="c" for="obsA">Observación del árbol</label><input class="t" id="obsA" value="${esc(a.observaciones||"")}" maxlength="300">
+    <button class="btn sec" id="terminar" style="margin-top:20px">Terminar visita (${v.arboles.length} de ${total})</button>
+    <div class="accion">${i>0?`<button class="btn sec" id="ant">◀</button>`:""}<button class="btn" id="sig">${i<v.arboles.length?"Guardar cambio":"Guardar · siguiente"}</button></div>`,
+    async()=>{pantallaInicio();});
+  pintarMapaVisita(v,i);pintarGPS();
+  app.querySelectorAll(".cont").forEach((c)=>{const inp=c.querySelector("input"),k=c.dataset.k;
+    const poner=(x)=>{a[k]=Math.max(0,Math.min(99999,x|0));inp.value=a[k];c.classList.toggle("con",a[k]>0);};
+    c.querySelectorAll("button").forEach((b)=>b.onclick=()=>poner(a[k]+Number(b.dataset.d)));
+    inp.onfocus=()=>inp.select();inp.oninput=()=>poner(parseInt(inp.value.replace(/\D/g,"")||"0",10));});
+  app.querySelectorAll(".tg[data-k]").forEach((b)=>b.onclick=()=>{a[b.dataset.k]=!a[b.dataset.k];b.setAttribute("aria-pressed",a[b.dataset.k]);});
+  $("#pet").querySelectorAll("button").forEach((b)=>b.onclick=()=>{a.caida_petalo_limpia=b.dataset.p==="limpia";a.caida_petalo_antracnosis=b.dataset.p==="ant";
+    $("#pet").querySelectorAll("button").forEach((x)=>x.setAttribute("aria-pressed",x===b));});
+  const guardarArbol=async()=>{
+    a.observaciones=$("#obsA").value.trim();
+    const v2=await DB.leer("visitas",id);
+    if(!v2.arboles[i]){   // árbol nuevo: queda con su punto GPS
+      const g=GPS.ultimo&&Date.now()-GPS.ultimo.t<60000?GPS.ultimo:null;
+      a.capturado_en=ahoraLocal();
+      if(g){a.lat=+g.lat.toFixed(6);a.lon=+g.lon.toFixed(6);a.precision_m=Math.round(g.prec);}
+      if(v2.plan[i]){a.punto_plan=i+1;if(g)a.dist_plan_m=Math.round(dist(v2.plan[i],[g.lon,g.lat]));}
+    }
+    v2.arboles[i]={...v2.arboles[i],...a};v2.ver=(v2.ver||0)+1;await DB.guardar("visitas",v2);return v2;};
+  $("#sig").onclick=async()=>{const v2=await guardarArbol();
+    if(v2.arboles.length>=total&&i>=v2.arboles.length-1){if(await confirmar(`Completaste los ${total} árboles. ¿Terminar la visita?`,"Ver resumen","Seguir"))return pantallaResumen(id);}
+    pantallaVisita(id,i<v.arboles.length?v2.arboles.length:undefined);};
+  if($("#ant"))$("#ant").onclick=()=>pantallaVisita(id,i-1);
+  $("#terminar").onclick=async()=>{if(v.arboles.length<total&&!(await confirmar(`Llevas ${v.arboles.length} de ${total} árboles. ¿Terminar de todos modos?`,"Terminar","Seguir")))return;pantallaResumen(id);};
+}
+
+function pintarGPS(){
+  const el=$("#gpsE");if(!el)return;const g=GPS.ultimo;
+  if(GPS.error&&!g){el.className="gps no";el.textContent="Sin GPS: activa la ubicación del celular";return;}
+  if(!g){el.className="gps no";el.textContent="Buscando GPS…";return;}
+  const edad=(Date.now()-g.t)/1000;
+  el.className="gps "+(g.prec<=15&&edad<60?"ok":"mal");
+  el.textContent=`GPS ${g.prec<=15?"listo":"impreciso"} · precisión ${Math.round(g.prec)} m${edad>60?" · señal vieja":""}`;
+  if(pantalla.actual==="visita")DB.leer("visitas",pantalla.visitaId).then((v)=>v&&pintarGuia(v));
+}
+function pintarGuia(v){
+  const el=$("#guia");if(!el)return;const k=v.arboles.length;const p=v.plan[k];const g=GPS.ultimo;
+  if(!p||!g){el.classList.add("oculto");return;}
+  const d=dist([g.lon,g.lat],p),r=rumbo([g.lon,g.lat],p);
+  el.classList.remove("oculto");
+  el.innerHTML=d<=8?`<span class="flecha">✅</span><div><span>Llegaste al punto del árbol ${k+1}</span><b>Captura el árbol más cercano</b></div>`
+    :`<span class="flecha" style="transform:rotate(${Math.round(r)}deg)">⬆</span><div><span>Siguiente: árbol ${k+1}</span><b>${Math.round(d)} m al ${PUNTOS_CARD[Math.round(r/45)%8]}</b></div>`;
+}
+function pintarMapaVisita(v,actual){
+  const el=$("#mapaV");if(!el)return;
+  const partes=(finca().poligonos||{})[v.ubicacion]||[];
+  const pts=[...partes.flat(),...v.plan,...v.recorrido.puntos,...v.arboles.filter((a)=>a.lon).map((a)=>[a.lon,a.lat])];
+  if(GPS.ultimo)pts.push([GPS.ultimo.lon,GPS.ultimo.lat]);
+  if(pts.length<2){el.innerHTML=`<p class="nota" style="padding:10px">Sin mapa ni GPS todavía.</p>`;return;}
+  const lat0=pts.reduce((t,p)=>t+p[1],0)/pts.length,lon0=pts.reduce((t,p)=>t+p[0],0)/pts.length;
+  const m=(p)=>aMetros(p[0],p[1],lat0,lon0);
+  const M=pts.map(m);const xs=M.map((p)=>p[0]),ys=M.map((p)=>p[1]);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const W=320,H=200,pad=12,esc_=Math.min((W-2*pad)/Math.max(x1-x0,1),(H-2*pad)/Math.max(y1-y0,1));
+  const ox=(W-(x1-x0)*esc_)/2,oy=(H-(y1-y0)*esc_)/2;
+  const P=(p)=>{const q=m(p);return [(ox+(q[0]-x0)*esc_).toFixed(1),(H-oy-(q[1]-y0)*esc_).toFixed(1)];};
+  const lin=(arr)=>arr.map((p)=>P(p).join(",")).join(" ");
+  const k=actual??v.arboles.length;
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Mapa del lote">`;
+  for(const a of partes)s+=`<polygon points="${lin(a)}" fill="#FFFFFF" fill-opacity=".55" stroke="#1F3A5F" stroke-width="2"/>`;
+  if(v.recorrido.puntos.length>1)s+=`<polyline points="${lin(v.recorrido.puntos)}" fill="none" stroke="#C8941B" stroke-width="2.5" stroke-linejoin="round"/>`;
+  v.plan.forEach((p,j)=>{const [x,y]=P(p);const hecho=j<v.arboles.length;
+    s+=`<circle cx="${x}" cy="${y}" r="${j===k?6:4}" fill="${hecho?"#2E8B3E":"#FFFFFF"}" stroke="${j===k?"#C8412D":"#7B8794"}" stroke-width="${j===k?2.5:1.3}"/>`;});
+  v.arboles.forEach((a)=>{if(!a.lon)return;const [x,y]=P([a.lon,a.lat]);s+=`<rect x="${x-2.5}" y="${y-2.5}" width="5" height="5" fill="#2E8B3E"/>`;});
+  if(GPS.ultimo){const [x,y]=P([GPS.ultimo.lon,GPS.ultimo.lat]);s+=`<circle cx="${x}" cy="${y}" r="${Math.max(3,Math.min(GPS.ultimo.prec*esc_,30)).toFixed(1)}" fill="#378ADD" fill-opacity=".18"/><circle cx="${x}" cy="${y}" r="5" fill="#378ADD" stroke="#fff" stroke-width="2"/>`;}
+  el.innerHTML=s+"</svg>";
+  pintarGuia(v);
+}
+
+async function pantallaResumen(id){
+  const v=await DB.leer("visitas",id);const l=finca().citricos.find((x)=>x.ubicacion===v.ubicacion);const c=calcular(v,l);
+  const abierta=v.estado==="en_curso";pantalla.actual="resumen";
+  const rec=resumenRecorrido(v);
+  const fila=(n,val,s)=>`<tr><td><span class="punto ${s}" style="margin-right:8px"></span>${n}</td><td class="d">${val}</td></tr>`;
+  const hIni=v.hora_inicio?v.hora_inicio.slice(11,16):"",hFin=(v.hora_fin||ahoraLocal()).slice(11,16);
+  marco("Resumen de la visita",`
+    <div class="meta">${esc(v.ubicacion)} · ${fechaBonita(v.fecha)} · ${hIni}–${hFin} · ${fmt(rec.km,2)} km · ${esc(v.monitor)}</div>
+    <div class="grande"><div class="meta">Umbral de acción ácaros</div><div class="v"><span class="punto ${c.ev?c.s_ac:"GRIS"}"></span><span class="num">${fmt(c.umbral,3)}</span></div>
+      <div class="meta">${c.ev} de ${c.meta} árboles · alerta ${fmt(l.param.acaros_alerta,2)} · aplicación ${fmt(l.param.acaros_aplicacion,2)}</div></div>
+    <table class="tabla">${fila("Diaphorina",pct(c.dia),c.s_dia)}${fila("Áfidos",pct(c.afi),c.s_afi)}${fila("Trips",pct(c.tri),c.s_tri)}
+      ${fila("Antracnosis (sobre caída de pétalo)",c.ant===null?"sin pétalo":pct(c.ant),c.s_ant)}
+      ${fila("Flor",pct(c.flor),"GRIS")}${fila("Mancha grasienta hoja",pct(c.mgh),"GRIS")}${fila("Mancha grasienta fruto",pct(c.mgf),"GRIS")}</table>
+    <h2>Árboles</h2><div class="meta">${v.arboles.map((a,j)=>`<button class="nar" data-i="${j}" ${abierta?"":"disabled"}>${a.numero_arbol}${a.lat?" 📍":""}</button>`).join("")||"Sin árboles."}</div>
+    <label class="c" for="obsV">Observaciones de la visita</label><textarea class="t" id="obsV" ${abierta?"":"disabled"}>${esc(v.observaciones||"")}</textarea>
+    ${abierta?`<div class="accion"><button class="btn sec" id="volver">◀ Seguir</button><button class="btn" id="cerrarV">✅ Terminar y enviar</button></div>`
+      :`<p class="nota">${v.ver===v.verEnv?"Enviada a AGRAMORI.":"Terminada: se envía sola cuando haya señal."}</p>`}`,pantallaInicio);
+  if(!abierta)return;
+  app.querySelectorAll("button[data-i]").forEach((b)=>b.onclick=()=>pantallaVisita(id,Number(b.dataset.i)));
+  $("#volver").onclick=()=>pantallaVisita(id);
+  $("#cerrarV").onclick=async()=>{
+    if(!v.arboles.length)return avisar("La visita no tiene árboles.");
+    const v2=await DB.leer("visitas",id);v2.observaciones=$("#obsV").value.trim();v2.hora_fin=ahoraLocal();v2.estado="terminada";v2.ver=(v2.ver||0)+1;
+    await DB.guardar("visitas",v2);apagarGPS();programarEnvio(300);pantallaResumen(id);};
+}
+
+/* ------------------------------------------------------------------ arranque */
+window.addEventListener("beforeinstallprompt",(e)=>{e.preventDefault();S.instalar=e;});
+window.addEventListener("online",()=>{S.sinServidor=false;programarEnvio(500);});
+window.addEventListener("offline",pintarAviso);
+(async()=>{
+  await DB.abrir();
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
+  S.sesion=await DB.leer("kv","sesion");S.cat=await DB.leer("kv","catalogo");S.finca=await DB.leer("kv","finca");S.ultimoEnvio=await DB.leer("kv","ultimoEnvio");
+  if(!S.sesion||!S.cat)return pantallaIngreso();
+  if(!finca())S.finca=(S.cat.fincas[0]||{}).cod;
+  const v=(await DB.todos("visitas")).find((x)=>x.estado==="en_curso");
+  if(v){S.finca=v.finca;S.modulo="monitoreo";}
+  await pantallaInicio();
+  if(navigator.onLine){actualizarCatalogo().then((ok)=>{if(ok&&pantalla.actual==="inicio")pantallaInicio();});}
+  sincronizar();setInterval(()=>{if(navigator.onLine)sincronizar();},60000);
+})();
+</script>
+</body>
+</html>
