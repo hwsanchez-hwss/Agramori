@@ -32,7 +32,7 @@ st.markdown(
     f"""<style>
     /* Vista compacta para PC: letra un poco menor, campos más bajos y menos aire entre elementos */
     html, body, [class*="css"] {{font-size: 14px}}
-    .block-container {{padding-top: 2.6rem; padding-bottom: 3rem; padding-left: 1.6rem; padding-right: 1.6rem; max-width: 1600px}}
+    .block-container {{padding-top: 2.3rem; padding-bottom: 3rem; padding-left: 1.6rem; padding-right: 1.6rem; max-width: 1600px}}
     [data-testid="stVerticalBlock"] {{gap: .38rem}}
     [data-testid="stHorizontalBlock"] {{gap: .6rem}}
     [data-testid="stHeader"] {{height: 2.2rem; background: transparent}}
@@ -49,7 +49,7 @@ st.markdown(
     .stButton button, .stDownloadButton button, [data-testid="stFormSubmitButton"] button {{min-height: 2.1rem; padding: .2rem .9rem}}
     .stTabs [data-baseweb="tab-list"] {{gap: 1rem}}
     .stTabs [data-baseweb="tab"] {{padding: .25rem 0; font-weight: 600; font-size: .9rem}}
-    .stTabs [data-baseweb="tab-panel"] {{padding-top: .5rem}}
+    .stTabs [data-baseweb="tab-panel"] {{padding-top: .35rem}}
     [data-testid="stMetric"] {{padding: 0}}
     [data-testid="stMetricLabel"] p {{font-size: .78rem !important}}
     [data-testid="stMetricValue"] {{font-size: 1.25rem}}
@@ -101,9 +101,9 @@ def cabezote(cod_finca, nombre):
     st.markdown(
         f"<div style='border-radius:14px;overflow:hidden;margin:0 0 .4rem;background:{fondo};"
         f"box-shadow:0 3px 14px rgba(0,0,0,.15)'>"
-        f"<div style='padding:.7rem 1.4rem;min-height:84px;display:flex;flex-direction:column;justify-content:center'>"
+        f"<div style='padding:.55rem 1.4rem;min-height:70px;display:flex;flex-direction:column;justify-content:center'>"
         f"<div style='color:#E8C766;font-size:.66rem;letter-spacing:.24em;font-weight:700'>🌱 AGRAMORI · GESTIÓN DE FINCAS</div>"
-        f"<div style='color:#fff;font-size:1.5rem;font-weight:800;line-height:1.15;margin:.15rem 0;"
+        f"<div style='color:#fff;font-size:1.35rem;font-weight:800;line-height:1.15;margin:.15rem 0;"
         f"text-shadow:0 2px 6px rgba(0,0,0,.45)'>{nombre}</div>"
         f"<div style='color:#DCE6F2;font-size:.8rem'>{datos}</div></div>"
         f"<div style='height:4px;background:linear-gradient(90deg,#C8941B,#E8C766,#C8941B)'></div></div>",
@@ -318,8 +318,9 @@ def pantalla_captura(cod_finca):
     st.session_state.setdefault("bloques", [])
     bloques = st.session_state["bloques"]
 
-    # ---------------- 1. Día y persona ----------------
-    with st.container(border=True):
+    # ---------------- 1. Día y persona  +  2. Agregar actividad (una sola caja para ahorrar espacio) ----------------
+    caja = st.container(border=True)
+    with caja:
         st.markdown("<div class='cap-titulo'>1 · Día y persona</div>", unsafe_allow_html=True)
         c1, c2, c3 = st.columns([1, 2.2, 1.6])
         fecha = c1.date_input("Fecha", value=date.today(), format="DD/MM/YYYY", key="cap_fecha")
@@ -341,8 +342,9 @@ def pantalla_captura(cod_finca):
     ubic = cfg["ubicaciones"]
     etiquetas_ubic = {r.ubicacion: f"{r.ubicacion} · {r.area}" + (f" · {r.cultivo}" if r.cultivo else "") for r in ubic.itertuples()}
     ult_salida = bloques[-1]["hora_salida"] if bloques else None
-    with st.container(border=True):
-        st.markdown("<div class='cap-titulo'>2 · Agregar actividad</div>", unsafe_allow_html=True)
+    with caja:
+        st.markdown("<div class='cap-titulo' style='margin-top:.3rem;border-top:1px dashed #DDE4EE;padding-top:.45rem'>"
+                    "2 · Agregar actividad</div>", unsafe_allow_html=True)
         a1, a2, a3, a4 = st.columns([1.5, 2.6, .9, .9])
         u_sel = a1.selectbox("Ubicación", list(etiquetas_ubic), format_func=etiquetas_ubic.get, index=None,
                              placeholder="Lote o instalación", key=k("ubic"))
@@ -384,28 +386,36 @@ def pantalla_captura(cod_finca):
         else:
             b5.selectbox("Objetivo", ["—"], disabled=True, key=k("obj_no"))
         observacion = b6.text_input("Observación", key=k("obs"))
-        # Segundo equipo: en la misma línea, debajo de Equipo / Producto / Cant. para que no gaste espacio
+        # Última fila: 2º equipo (opcional) + resumen de costeo + botón Agregar, todo en una sola línea
         equipo2, producto2, u_prod2, cant_prod2 = "", "", "", 0.0
-        e1, e2, e3, e4, _e5 = st.columns([1, 1.3, 1.8, .9, 2.4])
-        if st.session_state.get(k("dos_eq")):
-            e1.markdown("<div style='height:1.55rem'></div>", unsafe_allow_html=True)
-        if e1.toggle("2º equipo", key=k("dos_eq"), help="Actívalo si trabajaron dos equipos en esta labor "
-                                                         "(ej. tractor con ACPM + estacionaria con gasolina)."):
+        dos = bool(st.session_state.get(k("dos_eq")))
+        if dos:
+            e1, e2, e3, e4, e5 = st.columns([1, 1.3, 1.8, .9, 2.4], vertical_alignment="bottom")
+        else:
+            e1, e5 = st.columns([1, 6.4], vertical_alignment="center")
+        e1.toggle("2º equipo", key=k("dos_eq"), help="Actívalo si trabajaron dos equipos en esta labor "
+                                                     "(ej. tractor con ACPM + estacionaria con gasolina).")
+        if dos:
             equipo2 = e2.selectbox("Equipo 2", [""] + [e for e in cfg["equipos"] if e != equipo], key=k("eq2"),
                                    format_func=lambda x: x or "—")
             producto2 = e3.selectbox("Producto del equipo 2", lista_p, key=k("prod2"), format_func=lambda x: x or "—")
             u_prod2 = productos.loc[productos["producto"] == producto2, "unidad"].iloc[0] if producto2 else ""
             cant_prod2 = e4.number_input(f"Cant. {u_prod2}".strip(), min_value=0.0, step=0.1, key=k("cprod2"),
                                          disabled=not producto2)
-
         horas = (datetime.combine(fecha, h_sal) - datetime.combine(fecha, h_ent)).total_seconds() / 3600
-        d1, d2 = st.columns([3.2, 1])
+        if dos:
+            d1, d2 = None, e5
+        else:
+            d1, d2 = e5.columns([4.6, 1.8], vertical_alignment="center")
+        resumen = ""
         if act is not None:
-            d1.markdown(f"<div class='cap-resumen'><span class='cap-dato'>Se costea en <b>{ceco} → {rubro} → {u_sel}</b></span>"
-                        f"<span class='cap-dato'>{act['tipo_registro']}</span>"
-                        f"<span class='cap-dato'><b>{max(horas, 0):.2f} h</b></span>"
-                        + (f"<span class='cap-dato'>Registrar: {act['dato_extra']}</span>" if act["dato_extra"] else "")
-                        + "</div>", unsafe_allow_html=True)
+            resumen = (f"<div class='cap-resumen' style='margin:0'><span class='cap-dato'>Se costea en <b>{ceco} → {rubro} → {u_sel}</b></span>"
+                       f"<span class='cap-dato'>{act['tipo_registro']}</span>"
+                       f"<span class='cap-dato'><b>{max(horas, 0):.2f} h</b></span>"
+                       + (f"<span class='cap-dato'>Registrar: {act['dato_extra']}</span>" if act["dato_extra"] else "")
+                       + "</div>")
+        if resumen:
+            (d1 if d1 is not None else st).markdown(resumen, unsafe_allow_html=True)
         if d2.button("➕ Agregar actividad", key="agregar_bloque", width="stretch", disabled=act is None):
             choque = [b for b in bloques if not (h_sal.strftime("%H:%M") <= b["hora_entrada"] or h_ent.strftime("%H:%M") >= b["hora_salida"])]
             if horas <= 0:
@@ -439,9 +449,7 @@ def pantalla_captura(cod_finca):
         total = sum(b["horas"] for b in bloques)
         st.markdown(f"<div class='cap-titulo'>3 · Actividades del día"
                     + (f" — {persona}" if persona else "") + "</div>", unsafe_allow_html=True)
-        if not bloques:
-            st.caption("Todavía no has agregado actividades. Agrega una o varias y luego guarda el día completo.")
-        else:
+        if bloques:
             vista = pd.DataFrame(bloques)
             vista["Horario"] = vista["hora_entrada"] + "–" + vista["hora_salida"]
             vista["Actividad"] = vista["cod"].astype(str) + "-" + vista["actividad"]
@@ -466,8 +474,10 @@ def pantalla_captura(cod_finca):
                 st.session_state["bloques"] = [b for b, q in zip(bloques, tabla["Quitar"]) if not q]
                 st.session_state["v_bloque"] = st.session_state.get("v_bloque", 0) + 1
                 st.rerun()
-        g1, g2, g3 = st.columns([1.2, 1.2, 1.4])
-        g1.markdown(f"<div class='cap-resumen'><span class='cap-dato'>Total del día: <b>{total:.2f} h</b></span>"
+        g1, g2, g3 = st.columns([1.6, 1.2, 1.2], vertical_alignment="center")
+        g1.markdown(f"<div class='cap-resumen' style='margin:0'>"
+                    + ("" if bloques else "<span style='font-size:.78rem;color:#6B7685;align-self:center'>Aún sin actividades ·</span>")
+                    + f"<span class='cap-dato'>Total del día: <b>{total:.2f} h</b></span>"
                     f"<span class='cap-dato'>Comidas: <b>{comidas if comidas is not None else 0}</b></span></div>",
                     unsafe_allow_html=True)
         if total > 12:
@@ -1452,7 +1462,9 @@ fincas = fincas_del_usuario()
 # Sin barra lateral: usuario, finca y Salir van en un recuadro pequeño a la derecha, debajo del cabezote
 st.markdown("""<style>
   [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] {display:none}
-  .st-key-caja_usuario {background:#F2F5F9; border:1px solid #DDE4EE; border-radius:12px; padding:.35rem .6rem}
+  .st-key-fila_usuario {margin-top:-3.35rem; margin-right:.7rem; position:relative; z-index:5; pointer-events:none}
+  .st-key-caja_usuario {background:rgba(255,255,255,.88); backdrop-filter:blur(6px); border:1px solid rgba(255,255,255,.6);
+                        border-radius:10px; padding:.25rem .5rem; pointer-events:auto; box-shadow:0 2px 10px rgba(0,0,0,.15)}
   .st-key-caja_usuario [data-testid="stHorizontalBlock"] {align-items:center; gap:.5rem}
   .st-key-caja_usuario .stButton button {min-height:1.9rem; padding:.1rem .7rem}
   .st-key-caja_usuario div[data-baseweb="select"] > div {min-height:1.9rem}
@@ -1471,7 +1483,8 @@ cod_finca = st.session_state.get("finca_sel") if etiquetas else None
 if cod_finca is not None and cod_finca in st.secrets.get("fincas", {}):
     cabezote(cod_finca, fincas.set_index("cod_finca").loc[cod_finca, "nombre"])
 
-izq, der = st.columns([1.7, 1.3], vertical_alignment="center")
+# El recuadro de usuario se sube y queda encima del cabezote, abajo a la derecha (no gasta una línea propia)
+izq, der = st.container(key="fila_usuario").columns([1.75, 1.25], vertical_alignment="center")
 with der.container(key="caja_usuario"):
     u1, u2, u3 = st.columns([1.25, 1.6, .55], vertical_alignment="center")
     u1.markdown(f"<div style='line-height:1.15'><div style='font-size:.8rem;font-weight:700;color:{VERDE}'>"
@@ -1484,7 +1497,7 @@ with der.container(key="caja_usuario"):
         st.session_state.clear()
         st.rerun()
 if "aviso" in st.session_state:
-    izq.success(st.session_state.pop("aviso"))
+    st.toast(st.session_state.pop("aviso"))
 
 # Aún no hay fincas cargadas: el administrador empieza por Administración
 if cod_finca is None:
