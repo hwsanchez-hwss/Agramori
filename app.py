@@ -7,8 +7,17 @@ Para correrla en tu PC (desde la carpeta Aplicacion_Agramori):
 """
 from datetime import date, datetime, time as hora
 
+import importlib
+import sys
+
 import pandas as pd
 import streamlit as st
+
+# Streamlit Cloud deja en memoria los módulos de la versión anterior cuando se actualiza el código:
+# se recargan aquí para que app.py y sus módulos siempre sean de la misma versión.
+for _m in ("db", "esquema", "reglas", "cargar_bases", "costos", "citricos", "mapas"):
+    if _m in sys.modules:
+        importlib.reload(sys.modules[_m])
 
 from db import conectar_desde_secretos, ejecutar, leer_sql, nativo
 from esquema import TABLAS_CATALOGO, TABLAS_CONTROL, TABLAS_FINCA, crear_tablas
