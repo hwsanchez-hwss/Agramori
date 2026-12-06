@@ -1270,7 +1270,7 @@ def mapa_lotes(con, cod_finca):
     hoy = date.today()
     desde = c2.date_input("Desde", value=hoy.replace(day=1), format="DD/MM/YYYY", key="mapa_desde")
     hasta = c3.date_input("Hasta", value=hoy, format="DD/MM/YYYY", key="mapa_hasta")
-    satelite = c4.toggle("Fondo satelital", value=False, key="mapa_sat")
+    satelite = c4.toggle("Fondo satelital", value=True, key="mapa_sat")
     reg = leer_sql(con, """SELECT r.fecha, r.ubicacion, r.cod, r.actividad, r.rubro, r.horas, r.cantidad, r.unidad,
                                   r.equipo_1, r.equipo_2, r.producto, r.cant_producto, r.producto_2, r.cant_producto_2,
                                   r.objetivo, p.nombre AS persona
@@ -1368,7 +1368,7 @@ def mapa_recorridos(con, cod_finca):
         st.info("No hay recorridos en esas fechas. Súbelos en la pestaña «Subir recorridos» (archivos GPX de GPSLogger).")
         return
     disp = c3.multiselect("Celulares", sorted(rec["dispositivo"].unique()), key="rec_disp")
-    satelite = c4.toggle("Fondo satelital", value=False, key="rec_sat")
+    satelite = c4.toggle("Fondo satelital", value=True, key="rec_sat")
     if disp:
         rec = rec[rec["dispositivo"].isin(disp)]
     if pol.empty:
