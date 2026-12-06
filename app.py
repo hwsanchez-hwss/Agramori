@@ -49,7 +49,7 @@ st.markdown(
     [data-testid="stSidebarContent"] {{padding-top: .4rem}}
     h1, h2, h3 {{margin: .2rem 0 .1rem !important; padding: 0 !important}}
     h3 {{font-size: 1.15rem !important}}
-    h5 {{font-size: .95rem !important; margin: .25rem 0 0 !important; padding: 0 !important}}
+    h5 {{font-size: .95rem !important; margin: .25rem 0 .35rem !important; padding: 0 !important; line-height: 1.3 !important}}
     [data-testid="stWidgetLabel"] p {{font-size: .8rem !important}}
     [data-testid="stWidgetLabel"] {{min-height: 1.1rem; margin-bottom: .05rem}}
     div[data-baseweb="select"] > div, div[data-baseweb="input"], div[data-baseweb="base-input"] {{min-height: 2.1rem}}
@@ -913,6 +913,43 @@ def chip(nombre, sem):
             f"background:{COLOR_SEM.get(sem, '#9E9E9E')};color:white;font-size:.78rem'>{nombre}</span>")
 
 
+def plan_muestreo(con, lotes, pct_finca=None, ajustes=None):
+    """Árboles a muestrear por lote = plantas × % de muestreo (del lote o, si está vacío, el de la finca), hacia arriba."""
+    pf = parametros_finca(con)["pct_muestreo"] if pct_finca is None else pct_finca
+    aj = leer_sql(con, "SELECT ubicacion, pct_muestreo FROM cit_lotes") if ajustes is None else ajustes[["ubicacion", "pct_muestreo"]]
+    aj = dict(zip(aj["ubicacion"], aj["pct_muestreo"]))
+    res = resumen_visitas(con, None, date.today().isoformat())
+    ult = res.sort_values("fecha").groupby("ubicacion").tail(1).set_index("ubicacion") if not res.empty else pd.DataFrame()
+    filas = []
+    for r in lotes.itertuples():
+        plantas = int(pd.to_numeric(r.n_plantas, errors="coerce") or 0) if pd.notna(r.n_plantas) else 0
+        pl = aj.get(r.ubicacion)
+        pct = float(pl) if pl is not None and pd.notna(pl) else float(pf)
+        u = ult.loc[r.ubicacion] if not ult.empty and r.ubicacion in ult.index else None
+        filas.append({"Lote": r.ubicacion, "Plantas": plantas, "% muestreo": pct,
+                      "Origen del %": "ajuste del lote" if pl is not None and pd.notna(pl) else "de la finca",
+                      "Árboles a muestrear": math.ceil(plantas * pct - 1e-9) if plantas else 0,
+                      "Última visita": u["fecha"] if u is not None else "—",
+                      "Días": (date.today() - pd.to_datetime(u["fecha"]).date()).days if u is not None else None,
+                      "Semáforo": u["sem_acaros"] if u is not None else "SIN DATOS"})
+    return pd.DataFrame(filas)
+
+
+def tarjetas_plan(plan):
+    html = ["<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:.45rem;margin:.1rem 0 .5rem'>"]
+    for r in plan.itertuples():
+        c = COLOR_SEM.get(r.Semáforo, "#9E9E9E")
+        html.append(f"<div style='border:1px solid #E3E8EF;border-left:5px solid {c};border-radius:10px;padding:.35rem .6rem;background:#fff'>"
+                    f"<div style='display:flex;justify-content:space-between;align-items:baseline'><b style='color:#1F3A5F'>{r.Lote}</b>"
+                    f"<span style='font-size:1.45rem;font-weight:800;color:#1C2430'>{r._5}</span></div>"
+                    f"<div style='font-size:.74rem;color:#6B7685'>{r.Plantas:,} plantas × {r._3 * 100:g} % · árboles a muestrear".replace(",", ".")
+                    + f"<br>Última visita: {r._6}{f' (hace {r.Días:.0f} d)' if pd.notna(r.Días) else ''}</div></div>")
+    total = int(plan["Árboles a muestrear"].sum())
+    html.append(f"<div style='border-radius:10px;padding:.35rem .6rem;background:#EEF3F9;display:flex;flex-direction:column;justify-content:center'>"
+                f"<span style='font-size:.74rem;color:#6B7685'>Total por ronda</span><b style='font-size:1.45rem;color:#1F3A5F'>{total} árboles</b></div></div>")
+    st.markdown("".join(html), unsafe_allow_html=True)
+
+
 def pantalla_citricos(cod_finca):
     con = con_finca(cod_finca)
     lotes = lotes_citricos(cod_finca)
@@ -1010,8 +1047,11 @@ def cit_tablero(con, cod_finca, lotes):
 
 def cit_nueva_visita(con, cod_finca, lotes):
     v = st.session_state.get("v_cit", 0)
-    st.markdown("<div class='cap-titulo' style='font-size:.78rem;font-weight:700;letter-spacing:.06em;color:#1F3A5F;"
-                "text-transform:uppercase'>Formulario de monitoreo de plagas · una fila por árbol muestreado</div>",
+    st.markdown("<div style='font-size:.78rem;font-weight:700;letter-spacing:.06em;color:#1F3A5F;text-transform:uppercase'>"
+                "Plan de muestreo · árboles a muestrear por lote (plantas × % de muestreo, hacia arriba)</div><div style='height:.35rem'></div>", unsafe_allow_html=True)
+    tarjetas_plan(plan_muestreo(con, lotes))
+    st.markdown("<div style='font-size:.78rem;font-weight:700;letter-spacing:.06em;color:#1F3A5F;"
+                "text-transform:uppercase;margin-top:.3rem'>Formulario de monitoreo de plagas · una fila por árbol muestreado</div>",
                 unsafe_allow_html=True)
     c1, c2, c3, c4 = st.columns(4)
     lote = c1.selectbox("Lote", lotes["ubicacion"].tolist(), index=0, key=f"cit_lote_{v}")
@@ -1028,8 +1068,10 @@ def cit_nueva_visita(con, cod_finca, lotes):
         c4.text_input("Monitor", key=f"cit_mon_{v}").upper()
     p = parametros_lote(con, lote, pct)
     meta = math.ceil(p["arboles_lote"] * pct - 1e-9) if p["arboles_lote"] else 20
-    st.caption(f"Árboles en el lote: {p['arboles_lote']}  ·  Meta: **{meta} árboles**  ·  "
-               f"Frutos por árbol: {p['frutos_por_arbol']:g}  ·  Factor lupa: {p['factor_lupa']:g}")
+    st.markdown(f"<div style='background:#EEF3F9;border-radius:10px;padding:.4rem .8rem;font-size:.9rem'>"
+                f"{lote}: {p['arboles_lote']:,} plantas × {pct * 100:g} % = <b style='font-size:1.2rem;color:#1F3A5F'>{meta} árboles a muestrear</b>"
+                f"<span style='color:#6B7685'> · frutos por árbol {p['frutos_por_arbol']:g} · factor lupa {p['factor_lupa']:g}</span></div>".replace(",", "."),
+                unsafe_allow_html=True)
     st.markdown("Ácaros: **AB** = blanco, **AT** = tostador, contados por tamaño de fruto. Marca las casillas con presencia.")
     plantilla = pd.DataFrame({"numero_arbol": range(1, meta + 1)})
     for c in CONTEOS:
@@ -1079,6 +1121,13 @@ def cit_parametros(con, cod_finca, lotes):
                                         "frutos_por_arbol": st.column_config.NumberColumn("Frutos por árbol"),
                                         "factor_lupa": st.column_config.NumberColumn("Factor lupa")},
                          key="cit_par_lotes")
+    pct_finca = float(ed.loc[ed["clave"] == "pct_muestreo", "valor"].iloc[0])
+    st.markdown("##### Así queda el muestreo por lote")
+    vista = plan_muestreo(con, lotes, pct_finca=pct_finca, ajustes=edl)
+    st.dataframe(vista[["Lote", "Plantas", "% muestreo", "Origen del %", "Árboles a muestrear"]], hide_index=True, width="stretch",
+                 column_config={"% muestreo": st.column_config.NumberColumn(format="percent")})
+    st.caption(f"Total por ronda: {int(vista['Árboles a muestrear'].sum())} árboles. Cambia el % en la tabla de la finca "
+               "(todos los lotes) o en la de ajustes por lote, y guarda.")
     if st.button("💾 Guardar parámetros", key="cit_guardar_par"):
         for r in ed.itertuples():
             ejecutar(con, "INSERT OR REPLACE INTO cit_parametros (clave, valor) VALUES (?,?)", (r.clave, float(r.valor)))
