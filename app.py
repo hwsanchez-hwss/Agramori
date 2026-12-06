@@ -17,7 +17,7 @@ import math
 
 from citricos import (CONTEOS, NOMBRES, OPCIONES_MUESTREO, PARAMETROS, SI_NO, TABLAS_CITRICOS, calcular_visita,
                       guardar_visita, importar_jp_citrus, parametros_finca, parametros_lote, resumen_visitas)
-from costos import calcular_costos_mes, personas_sin_nomina, rango_mes
+from costos import calcular_costos_mes, comidas_sin_labores, personas_sin_nomina, rango_mes, resumen_alimentacion
 from mapas import (TABLAS_MAPAS, area_ha, cargar_poligonos, guardar_poligonos, guardar_recorrido, leer_kmz,
                    trazo_df)
 from reglas import actividades_permitidas, clave_correcta, resolver_costeo, sin_tildes
@@ -27,7 +27,7 @@ st.set_page_config(page_title="AGRAMORI", page_icon="🌱", layout="wide")
 VERDE, ROJO = "#1B5E20", "#C62828"
 # Cada vez que se agregan tablas nuevas se sube este número: así cada sesión abierta las crea
 # (antes, una sesión abierta antes de la actualización no creaba las tablas nuevas).
-VERSION_ESQUEMA = "0.4"
+VERSION_ESQUEMA = "0.5"
 st.markdown(
     f"""<style>
     .st-key-guardar_dia button, .st-key-agregar_bloque button {{background:{VERDE};color:white;border:0}}
@@ -164,14 +164,35 @@ def pantalla_inicio(cod_finca):
 
 
 # ======================================================================
-# Pantalla: Captura de Campo (igual idea que AGROKAHAI: fecha + persona, varios bloques, guardar)
+# Pantalla: Captura de Campo
+#   Fecha + persona una sola vez → alimentación del día → varias actividades → guardar el día.
+#   (Mismo flujo de AGROKAHAI: una persona puede hacer varias labores en un día.)
 # ======================================================================
+CSS_CAPTURA = """<style>
+.cap-titulo{font-size:.78rem;font-weight:700;letter-spacing:.06em;color:#1B5E20;text-transform:uppercase;margin:0 0 .2rem}
+.cap-resumen{display:flex;gap:.5rem;flex-wrap:wrap;margin:.1rem 0 .3rem}
+.cap-dato{background:#F1F8E9;border:1px solid #C5E1A5;border-radius:8px;padding:.25rem .7rem;font-size:.85rem}
+.cap-dato b{color:#1B5E20}
+.cap-aviso{background:#FFF8E1;border:1px solid #FFE082;border-radius:8px;padding:.25rem .7rem;font-size:.85rem}
+div[data-testid="stVerticalBlockBorderWrapper"]{padding-top:.2rem}
+</style>"""
+
+
 def k(nombre):
     """Claves 'dinámicas': al sumar el contador, Streamlit dibuja los campos en blanco."""
     return f"{nombre}_{st.session_state.get('v_bloque', 0)}"
 
 
+def _hora(txt, defecto):
+    try:
+        h, m = str(txt).split(":")[:2]
+        return hora(int(h), int(m))
+    except Exception:
+        return defecto
+
+
 def pantalla_captura(cod_finca):
+    st.markdown(CSS_CAPTURA, unsafe_allow_html=True)
     cat, cfg = catalogo(), config_finca(cod_finca)
     con = con_finca(cod_finca)
     personal = leer_sql(con, "SELECT persona_id, nombre FROM personal WHERE activo = 1 ORDER BY nombre")
@@ -182,122 +203,188 @@ def pantalla_captura(cod_finca):
         st.warning("Esta finca no tiene ubicaciones cargadas.")
         return
     st.session_state.setdefault("bloques", [])
+    bloques = st.session_state["bloques"]
 
-    c1, c2 = st.columns(2)
-    fecha = c1.date_input("Fecha", value=date.today(), format="DD/MM/YYYY", key="cap_fecha")
-    v_p = st.session_state.get("v_persona", 0)
-    persona = c2.selectbox("Persona", personal["nombre"], index=None, placeholder="Escribe para buscar…",
-                           key=f"cap_persona_{v_p}")
+    # ---------------- 1. Día y persona ----------------
+    with st.container(border=True):
+        st.markdown("<div class='cap-titulo'>1 · Día y persona</div>", unsafe_allow_html=True)
+        c1, c2, c3 = st.columns([1, 2.2, 1.6])
+        fecha = c1.date_input("Fecha", value=date.today(), format="DD/MM/YYYY", key="cap_fecha")
+        v_p = st.session_state.get("v_persona", 0)
+        persona = c2.selectbox("Persona", personal["nombre"], index=None, placeholder="Escribe para buscar…",
+                               key=f"cap_persona_{v_p}")
+        pid = int(personal.loc[personal["nombre"] == persona, "persona_id"].iloc[0]) if persona else None
+        ya = leer_sql(con, "SELECT COALESCE(SUM(horas),0) AS h, COUNT(*) AS n FROM registros WHERE fecha = ? AND persona_id = ?",
+                      (fecha.isoformat(), pid)) if pid else None
+        com_prev = leer_sql(con, "SELECT comidas FROM alimentacion_dia WHERE fecha = ? AND persona_id = ?",
+                            (fecha.isoformat(), pid)) if pid else pd.DataFrame()
+        comidas = c3.segmented_control("Comidas en la finca", [0, 1, 2, 3], default=int(com_prev["comidas"][0]) if not com_prev.empty else 3,
+                                       key=f"cap_comidas_{v_p}_{pid}", help="Cuántas comidas recibió hoy en el casino (desayuno, almuerzo, cena).")
+        if ya is not None and int(ya["n"][0]) > 0:
+            st.markdown(f"<div class='cap-aviso'>⚠️ {persona} ya tiene <b>{int(ya['n'][0])} actividades</b> guardadas este día "
+                        f"(<b>{ya['h'][0]:.2f} h</b>). Lo que agregues se suma.</div>", unsafe_allow_html=True)
 
-    st.markdown("##### Agregar actividad")
+    # ---------------- 2. Agregar actividad ----------------
     ubic = cfg["ubicaciones"]
-    etiquetas_ubic = {r.ubicacion: f"{r.ubicacion}  ·  {r.area}" + (f"  ·  {r.cultivo}" if r.cultivo else "")
-                      for r in ubic.itertuples()}
-    a1, a2 = st.columns([1, 2])
-    u_sel = a1.selectbox("Ubicación", list(etiquetas_ubic), format_func=etiquetas_ubic.get, index=None,
-                         placeholder="Lote o instalación", key=k("ubic"))
-    if u_sel is None:
-        a2.selectbox("Actividad", [], placeholder="Primero escoge la ubicación", key=k("act_vacia"))
-        _mostrar_bloques_y_guardar(con, cod_finca, fecha, persona, personal)
-        return
-
-    fila_u = ubic[ubic["ubicacion"] == u_sel].iloc[0]
-    permitidas = actividades_permitidas(cat["actividades"], cat["matriz"], cfg["activas"], fila_u)
-    opciones = {int(r.cod): f"{int(r.cod)}-{r.actividad}" for r in permitidas.itertuples()}
-    cod = a2.selectbox("Actividad", list(opciones), format_func=opciones.get, index=None,
-                       placeholder="Escribe el número o el nombre", key=k("act"))
-    if cod is None:
-        _mostrar_bloques_y_guardar(con, cod_finca, fecha, persona, personal)
-        return
-
-    act = permitidas[permitidas["cod"] == cod].iloc[0]
-    area_fila = cat["areas"][cat["areas"]["area"] == fila_u["area"]].iloc[0]
-    ceco, rubro, descripcion = resolver_costeo(act["rubro"], area_fila)
-    st.caption(f"Se costea en: **{ceco} → {rubro} → {u_sel}**  ·  Tipo: {act['tipo_registro']}"
-               + (f"  ·  Registrar: {act['dato_extra']}" if act["dato_extra"] else ""))
-
-    b1, b2, b3, b4 = st.columns(4)
-    h_ent = b1.time_input("Hora entrada", value=hora(7, 0), step=900, key=k("hent"))
-    h_sal = b2.time_input("Hora salida", value=hora(15, 0), step=900, key=k("hsal"))
-    cantidad = b3.number_input(f"Cantidad ({act['unidad'] or 'unidad'})", min_value=0.0, step=1.0, key=k("cant"))
-    equipo = b4.selectbox("Equipo", [""] + cfg["equipos"], key=k("eq"))
-
-    objetivo = ""
-    if act["tipo_registro"] in ("APLICACIÓN", "MONITOREO"):
-        cult_u = set(str(fila_u["cultivo_cod"] or "").split(",")) - {""}
-        obj = cat["objetivos"]
-        if cult_u:
-            obj = obj[obj["cultivos"].apply(lambda c: c == "TODOS" or bool(cult_u & set(c.split(","))))]
-        objetivo = st.selectbox("Objetivo (plaga o enfermedad)", [""] + obj["nombre_comun"].tolist(), key=k("obj")) or ""
-
-    p1, p2, p3 = st.columns([2, 1, 1])
-    producto = p1.text_input("Producto consumido (si aplica)", key=k("prod")).strip().upper()
-    cant_prod = p2.number_input("Cantidad del producto", min_value=0.0, step=0.1, key=k("cprod"))
-    unidad_prod = p3.selectbox("Unidad del producto", [""] + cat["unidades"]["cod"].tolist(), key=k("uprod"))
-    observacion = st.text_input("Observación", key=k("obs"))
-
-    horas = (datetime.combine(fecha, h_sal) - datetime.combine(fecha, h_ent)).total_seconds() / 3600
-    if st.button("➕ Agregar esta actividad", key="agregar_bloque"):
-        if horas <= 0:
-            st.error("La hora de salida debe ser mayor que la de entrada.")
+    etiquetas_ubic = {r.ubicacion: f"{r.ubicacion} · {r.area}" + (f" · {r.cultivo}" if r.cultivo else "") for r in ubic.itertuples()}
+    ult_salida = bloques[-1]["hora_salida"] if bloques else None
+    with st.container(border=True):
+        st.markdown("<div class='cap-titulo'>2 · Agregar actividad</div>", unsafe_allow_html=True)
+        a1, a2, a3, a4 = st.columns([1.5, 2.6, .9, .9])
+        u_sel = a1.selectbox("Ubicación", list(etiquetas_ubic), format_func=etiquetas_ubic.get, index=None,
+                             placeholder="Lote o instalación", key=k("ubic"))
+        h_ent = a3.time_input("Entrada", value=_hora(ult_salida, hora(7, 0)), step=900, key=k("hent"))
+        h_sal = a4.time_input("Salida", value=hora(15, 0) if not ult_salida else _hora(ult_salida, hora(7, 0)).replace(
+            hour=min(_hora(ult_salida, hora(7, 0)).hour + 2, 23)), step=900, key=k("hsal"))
+        act, ceco, rubro, descripcion, cod, fila_u = None, None, None, None, None, None
+        if u_sel is None:
+            a2.selectbox("Actividad", [], placeholder="Primero la ubicación", key=k("act_vacia"))
         else:
-            st.session_state["bloques"].append({
-                "cod": int(cod), "actividad": act["actividad"], "ubicacion": u_sel, "area": fila_u["area"],
-                "ceco": ceco, "rubro": rubro, "descripcion": descripcion,
-                "hora_entrada": h_ent.strftime("%H:%M"), "hora_salida": h_sal.strftime("%H:%M"),
-                "horas": round(horas, 2), "equipo_1": equipo, "cantidad": cantidad or None,
-                "unidad": act["unidad"], "producto": producto or None, "cant_producto": cant_prod or None,
-                "unidad_producto": unidad_prod or None, "objetivo": objetivo or None, "observacion": observacion,
-            })
-            st.session_state["v_bloque"] = st.session_state.get("v_bloque", 0) + 1
-            st.rerun()
-    _mostrar_bloques_y_guardar(con, cod_finca, fecha, persona, personal)
+            fila_u = ubic[ubic["ubicacion"] == u_sel].iloc[0]
+            permitidas = actividades_permitidas(cat["actividades"], cat["matriz"], cfg["activas"], fila_u)
+            opciones = {int(r.cod): f"{int(r.cod)}-{r.actividad}" for r in permitidas.itertuples()}
+            cod = a2.selectbox("Actividad", list(opciones), format_func=opciones.get, index=None,
+                               placeholder="Número o nombre", key=k("act"))
+            if cod is not None:
+                act = permitidas[permitidas["cod"] == cod].iloc[0]
+                area_fila = cat["areas"][cat["areas"]["area"] == fila_u["area"]].iloc[0]
+                ceco, rubro, descripcion = resolver_costeo(act["rubro"], area_fila)
 
+        b1, b2, b3, b4, b5, b6 = st.columns([1, 1.3, 1.8, .9, .8, 1.6])
+        unidad_act = (act["unidad"] if act is not None and act["unidad"] else "unidad")
+        cantidad = b1.number_input(f"Cantidad ({unidad_act})", min_value=0.0, step=1.0, key=k("cant"))
+        equipo = b2.selectbox("Equipo", [""] + cfg["equipos"], key=k("eq"), format_func=lambda x: x or "—")
+        productos = leer_sql(con, "SELECT producto, unidad FROM productos ORDER BY producto")
+        lista_p = [""] + productos["producto"].tolist()
+        producto = b3.selectbox("Producto consumido", lista_p, key=k("prod"), format_func=lambda x: x or "—",
+                                help="Sale de la lista de Compras. Si no está, regístralo primero en Compras.")
+        u_prod = productos.loc[productos["producto"] == producto, "unidad"].iloc[0] if producto else ""
+        cant_prod = b4.number_input(f"Cant. {u_prod}".strip(), min_value=0.0, step=0.1, key=k("cprod"), disabled=not producto)
+        objetivo = ""
+        if act is not None and act["tipo_registro"] in ("APLICACIÓN", "MONITOREO"):
+            cult_u = set(str(fila_u["cultivo_cod"] or "").split(",")) - {""}
+            obj = cat["objetivos"]
+            if cult_u:
+                obj = obj[obj["cultivos"].apply(lambda c: c == "TODOS" or bool(cult_u & set(c.split(","))))]
+            objetivo = b5.selectbox("Objetivo", [""] + obj["nombre_comun"].tolist(), key=k("obj"),
+                                    format_func=lambda x: x or "—") or ""
+        else:
+            b5.selectbox("Objetivo", ["—"], disabled=True, key=k("obj_no"))
+        observacion = b6.text_input("Observación", key=k("obs"))
 
-def _mostrar_bloques_y_guardar(con, cod_finca, fecha, persona, personal):
-    bloques = st.session_state.get("bloques", [])
-    if bloques:
-        st.markdown("##### Actividades del día por guardar")
-        vista = pd.DataFrame(bloques)[["ceco", "rubro", "ubicacion", "cod", "actividad", "hora_entrada",
-                                       "hora_salida", "horas", "cantidad", "producto", "objetivo"]]
-        st.dataframe(vista, hide_index=True, width="stretch")
-        st.caption(f"Total del día: {vista['horas'].sum():.2f} horas")
-        g1, g2 = st.columns([1, 1])
-        if g2.button("Quitar la última", key="quitar_bloque"):
-            bloques.pop()
-            st.rerun()
-        if g1.button("💾 Guardar día completo", key="guardar_dia"):
+        horas = (datetime.combine(fecha, h_sal) - datetime.combine(fecha, h_ent)).total_seconds() / 3600
+        d1, d2 = st.columns([3.2, 1])
+        if act is not None:
+            d1.markdown(f"<div class='cap-resumen'><span class='cap-dato'>Se costea en <b>{ceco} → {rubro} → {u_sel}</b></span>"
+                        f"<span class='cap-dato'>{act['tipo_registro']}</span>"
+                        f"<span class='cap-dato'><b>{max(horas, 0):.2f} h</b></span>"
+                        + (f"<span class='cap-dato'>Registrar: {act['dato_extra']}</span>" if act["dato_extra"] else "")
+                        + "</div>", unsafe_allow_html=True)
+        if d2.button("➕ Agregar actividad", key="agregar_bloque", width="stretch", disabled=act is None):
+            choque = [b for b in bloques if not (h_sal.strftime("%H:%M") <= b["hora_entrada"] or h_ent.strftime("%H:%M") >= b["hora_salida"])]
+            if horas <= 0:
+                st.error("La hora de salida debe ser mayor que la de entrada.")
+            elif choque:
+                st.error(f"Ese horario se cruza con {choque[0]['cod']}-{choque[0]['actividad']} "
+                         f"({choque[0]['hora_entrada']}–{choque[0]['hora_salida']}).")
+            elif producto and not cant_prod:
+                st.error("Escribe la cantidad del producto consumido.")
+            else:
+                bloques.append({
+                    "cod": int(cod), "actividad": act["actividad"], "ubicacion": u_sel, "area": fila_u["area"],
+                    "ceco": ceco, "rubro": rubro, "descripcion": descripcion,
+                    "hora_entrada": h_ent.strftime("%H:%M"), "hora_salida": h_sal.strftime("%H:%M"),
+                    "horas": round(horas, 2), "equipo_1": equipo or None, "cantidad": cantidad or None,
+                    "unidad": act["unidad"], "producto": producto or None, "cant_producto": cant_prod or None,
+                    "unidad_producto": u_prod or None, "objetivo": objetivo or None, "observacion": observacion,
+                })
+                bloques.sort(key=lambda b: b["hora_entrada"])
+                st.session_state["v_bloque"] = st.session_state.get("v_bloque", 0) + 1
+                st.rerun()
+
+    # ---------------- 3. Actividades del día ----------------
+    with st.container(border=True):
+        total = sum(b["horas"] for b in bloques)
+        st.markdown(f"<div class='cap-titulo'>3 · Actividades del día"
+                    + (f" — {persona}" if persona else "") + "</div>", unsafe_allow_html=True)
+        if not bloques:
+            st.caption("Todavía no has agregado actividades. Agrega una o varias y luego guarda el día completo.")
+        else:
+            vista = pd.DataFrame(bloques)
+            vista["Horario"] = vista["hora_entrada"] + "–" + vista["hora_salida"]
+            vista["Actividad"] = vista["cod"].astype(str) + "-" + vista["actividad"]
+            vista["Producto"] = vista.apply(lambda r: f"{r['producto']} {r['cant_producto']:g} {r['unidad_producto'] or ''}"
+                                            if r["producto"] else "", axis=1)
+            vista["Quitar"] = False
+            for c in ("cantidad", "equipo_1", "objetivo"):
+                vista[c] = vista[c].apply(lambda x: "" if x is None or (isinstance(x, float) and pd.isna(x)) else
+                                          (f"{x:g}" if isinstance(x, (int, float)) else str(x)))
+            tabla = st.data_editor(
+                vista[["Horario", "ubicacion", "Actividad", "horas", "cantidad", "equipo_1", "Producto", "objetivo", "ceco",
+                       "rubro", "Quitar"]],
+                hide_index=True, width="stretch", disabled=[c for c in vista.columns if c != "Quitar"],
+                column_config={"ubicacion": "Ubicación", "horas": st.column_config.NumberColumn("Horas", format="%.2f"),
+                               "cantidad": "Cantidad", "equipo_1": "Equipo", "objetivo": "Objetivo", "ceco": "CECO",
+                               "rubro": "Rubro", "Quitar": st.column_config.CheckboxColumn("Quitar", width="small")},
+                key=f"tabla_bloques_{st.session_state.get('v_bloque', 0)}")
+            if tabla["Quitar"].any():
+                st.session_state["bloques"] = [b for b, q in zip(bloques, tabla["Quitar"]) if not q]
+                st.session_state["v_bloque"] = st.session_state.get("v_bloque", 0) + 1
+                st.rerun()
+        g1, g2, g3 = st.columns([1.2, 1.2, 1.4])
+        g1.markdown(f"<div class='cap-resumen'><span class='cap-dato'>Total del día: <b>{total:.2f} h</b></span>"
+                    f"<span class='cap-dato'>Comidas: <b>{comidas if comidas is not None else 0}</b></span></div>",
+                    unsafe_allow_html=True)
+        if total > 12:
+            g2.markdown("<div class='cap-aviso'>Más de 12 horas en el día: revisa los horarios.</div>", unsafe_allow_html=True)
+        if g3.button("💾 Guardar día completo", key="guardar_dia", width="stretch", disabled=not bloques and not persona):
             if persona is None:
                 st.error("Escoge la persona antes de guardar.")
-                return
-            pid = int(personal.loc[personal["nombre"] == persona, "persona_id"].iloc[0])
-            ahora = datetime.now().isoformat(timespec="seconds")
-            for b in bloques:
-                ejecutar(con, """INSERT INTO registros (fecha, persona_id, cod, actividad, ubicacion, area, ceco, rubro,
-                                 descripcion, hora_entrada, hora_salida, horas, equipo_1, cantidad, unidad, producto,
-                                 cant_producto, unidad_producto, objetivo, observacion, origen, usuario, creado_en)
-                                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PC',?,?)""",
-                         [nativo(v) for v in (fecha.isoformat(), pid, b["cod"], b["actividad"], b["ubicacion"],
-                          b["area"], b["ceco"], b["rubro"], b["descripcion"], b["hora_entrada"], b["hora_salida"],
-                          b["horas"], b["equipo_1"], b["cantidad"], b["unidad"], b["producto"], b["cant_producto"],
-                          b["unidad_producto"], b["objetivo"], b["observacion"], st.session_state["usuario"], ahora)])
-            st.session_state["bloques"] = []
-            st.session_state["v_persona"] = st.session_state.get("v_persona", 0) + 1  # deja la fecha, limpia la persona
-            st.session_state["v_bloque"] = st.session_state.get("v_bloque", 0) + 1
-            st.session_state["aviso"] = f"✅ Guardado: {len(bloques)} actividades de {persona}."
-            st.rerun()
+            elif not bloques and comidas is None:
+                st.error("No hay nada que guardar.")
+            else:
+                ahora = datetime.now().isoformat(timespec="seconds")
+                for b in bloques:
+                    ejecutar(con, """INSERT INTO registros (fecha, persona_id, cod, actividad, ubicacion, area, ceco, rubro,
+                                     descripcion, hora_entrada, hora_salida, horas, equipo_1, cantidad, unidad, producto,
+                                     cant_producto, unidad_producto, objetivo, observacion, origen, usuario, creado_en)
+                                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PC',?,?)""",
+                             [nativo(v) for v in (fecha.isoformat(), pid, b["cod"], b["actividad"], b["ubicacion"],
+                              b["area"], b["ceco"], b["rubro"], b["descripcion"], b["hora_entrada"], b["hora_salida"],
+                              b["horas"], b["equipo_1"], b["cantidad"], b["unidad"], b["producto"], b["cant_producto"],
+                              b["unidad_producto"], b["objetivo"], b["observacion"], st.session_state["usuario"], ahora)])
+                ejecutar(con, "INSERT OR REPLACE INTO alimentacion_dia (fecha, persona_id, comidas) VALUES (?,?,?)",
+                         (fecha.isoformat(), pid, int(comidas or 0)))
+                st.session_state["bloques"] = []
+                st.session_state["v_persona"] = st.session_state.get("v_persona", 0) + 1  # deja la fecha, limpia la persona
+                st.session_state["v_bloque"] = st.session_state.get("v_bloque", 0) + 1
+                st.session_state["aviso"] = f"✅ Guardado: {len(bloques)} actividades ({total:.2f} h) y {comidas or 0} comidas de {persona}."
+                st.rerun()
 
-    st.divider()
-    st.markdown("##### Registros guardados del día")
-    del_dia = leer_sql(con, """SELECT r.registro_id, r.ceco, r.rubro, r.ubicacion, r.cod, r.actividad, p.nombre,
-                                      r.horas, r.cantidad, r.producto, r.objetivo, r.observacion
-                               FROM registros r JOIN personal p ON p.persona_id = r.persona_id
-                               WHERE r.fecha = ? ORDER BY r.ceco, r.rubro, r.ubicacion, r.cod, p.nombre""",
-                       (fecha.isoformat(),))
-    if del_dia.empty:
-        st.caption("Todavía no hay registros para esta fecha.")
-    else:
-        st.dataframe(del_dia, hide_index=True, width="stretch")
+    # ---------------- Registros guardados del día ----------------
+    with st.expander(f"Registros guardados el {fecha:%d/%m/%Y}", expanded=False):
+        del_dia = leer_sql(con, """SELECT r.registro_id, p.nombre AS persona, r.hora_entrada || '–' || r.hora_salida AS horario,
+                                          r.ubicacion, r.cod || '-' || r.actividad AS actividad, r.horas, r.cantidad,
+                                          r.producto, r.cant_producto, r.objetivo, r.ceco, r.rubro
+                                   FROM registros r JOIN personal p ON p.persona_id = r.persona_id
+                                   WHERE r.fecha = ? ORDER BY p.nombre, r.hora_entrada""", (fecha.isoformat(),))
+        if del_dia.empty:
+            st.caption("Todavía no hay registros para esta fecha.")
+        else:
+            com = leer_sql(con, "SELECT p.nombre AS persona, a.comidas FROM alimentacion_dia a JOIN personal p ON p.persona_id = a.persona_id "
+                                "WHERE a.fecha = ?", (fecha.isoformat(),))
+            r1, r2, r3 = st.columns(3)
+            r1.metric("Personas", del_dia["persona"].nunique())
+            r2.metric("Horas", f"{del_dia['horas'].sum():.1f}")
+            r3.metric("Comidas", int(com["comidas"].sum()) if not com.empty else 0)
+            st.dataframe(del_dia.drop(columns="registro_id"), hide_index=True, width="stretch")
+            if st.session_state["rol"] in ("ADMIN", "ASESOR"):
+                etq = {r.registro_id: f"{r.persona} · {r.horario} · {r.actividad} · {r.ubicacion}" for r in del_dia.itertuples()}
+                borrar = st.selectbox("Eliminar un registro equivocado", list(etq), format_func=etq.get, index=None, key="cap_del")
+                if borrar and st.checkbox("Confirmo que quiero eliminarlo", key="cap_del_ok") and st.button("Eliminar", key="cap_del_btn"):
+                    ejecutar(con, "DELETE FROM registros WHERE registro_id = ?", (int(borrar),))
+                    st.session_state["aviso"] = "Registro eliminado."
+                    st.rerun()
 
 
 # ======================================================================
@@ -392,20 +479,27 @@ def pantalla_nomina(cod_finca):
     st.divider()
     st.markdown("##### Alimentación del mes")
     ali = leer_sql(con, "SELECT * FROM alimentacion_mes WHERE anio = ? AND mes = ?", (anio, mes))
-    c1, c2 = st.columns(2)
-    mercado = c1.number_input("Valor del mercado (víveres, carne, verduras) $", min_value=0.0, step=10000.0,
-                              value=float(ali["valor_mercado"][0]) if not ali.empty else 0.0, key=f"merc_{anio}_{mes}")
-    comidas = c2.number_input("Número de comidas servidas", min_value=0, step=1,
-                              value=int(ali["n_comidas"][0] or 0) if not ali.empty else 0, key=f"com_{anio}_{mes}")
+    comidas = resumen_alimentacion(con, anio, mes)
     ini, fin = rango_mes(anio, mes)
     cocina = leer_sql(con, "SELECT COALESCE(SUM(horas),0) AS h FROM registros WHERE cod = 8 AND fecha >= ? AND fecha < ?",
                       (ini, fin))["h"][0]
-    if comidas:
-        st.caption(f"Valor del mercado por comida: $ {mercado / comidas:,.0f}".replace(",", ".")
-                   + f"  ·  Horas de cocina registradas: {cocina:.1f} (su costo entra por nómina)")
+    c1, c2, c3 = st.columns(3)
+    mercado = c1.number_input("Valor del mercado (víveres, carne, verduras) $", min_value=0.0, step=10000.0,
+                              value=float(ali["valor_mercado"][0] or 0) if not ali.empty else 0.0, key=f"merc_{anio}_{mes}")
+    c2.metric("Comidas registradas en Captura", f"{comidas:,}".replace(",", "."))
+    manual = c3.number_input("Valor por comida a mano $ (opcional)", min_value=0.0, step=500.0,
+                             value=float(ali["valor_por_comida"][0] or 0) if not ali.empty and ali["n_comidas"][0] == -1 else 0.0,
+                             key=f"vcm_{anio}_{mes}",
+                             help="Úsalo cuando faltan facturas del mercado. Si lo dejas en 0 se calcula: mercado ÷ comidas.")
+    valor = manual if manual > 0 else (mercado / comidas if comidas else 0)
+    st.caption(f"Valor por comida: **$ {valor:,.0f}**".replace(",", ".") + ("  (escrito a mano)" if manual > 0 else "")
+               + f"  ·  Horas de cocina registradas: {cocina:.1f} (su costo entra por nómina, en CASINO → Alimentación)")
+    if not comidas:
+        st.info("Aún no hay comidas registradas este mes en Captura de Campo: mientras tanto, el mercado se reparte por horas.")
     if st.button("💾 Guardar alimentación", key="guardar_ali"):
+        # n_comidas = -1 marca que el valor por comida se escribió a mano
         ejecutar(con, "INSERT OR REPLACE INTO alimentacion_mes (anio, mes, valor_mercado, n_comidas, valor_por_comida) "
-                      "VALUES (?,?,?,?,?)", (anio, mes, mercado, int(comidas), (mercado / comidas) if comidas else None))
+                      "VALUES (?,?,?,?,?)", (anio, mes, mercado, -1 if manual > 0 else comidas, manual if manual > 0 else None))
         st.success("Alimentación guardada.")
 
 
@@ -480,6 +574,10 @@ def pantalla_costos(cod_finca):
     faltan = personas_sin_nomina(con, anio, mes)
     if faltan:
         st.warning("Sin nómina cargada este mes (su mano de obra sale en 0): " + ", ".join(faltan))
+    sin_lab = comidas_sin_labores(con, anio, mes)
+    if not sin_lab.empty:
+        st.warning("Comieron en la finca pero no tienen labores este mes (su alimentación no se reparte): "
+                   + ", ".join(f"{r.nombre} ({int(r.comidas)} comidas)" for r in sin_lab.itertuples()))
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Costo total", pesos(df["total"].sum()))
     c2.metric("Mano de obra", pesos(df["mano_obra"].sum()))

@@ -6,8 +6,10 @@ Mismas reglas validadas en AGROKAHAI:
   * MANO DE OBRA: % de horas del mes de cada persona en cada labor × su nómina del mes.
     VIAJE (146) y COMPENSATORIO/DESCANSO (145) quedan SIN horas ni nómina: su parte
     se reparte entre las demás labores de esa persona en el mes (así cuadra con la nómina).
-  * ALIMENTACIÓN: el mercado del mes se reparte según las horas registradas
-    (aquí SÍ cuentan Viaje y Compensatorio, porque la gente come en la finca).
+  * ALIMENTACIÓN (igual que AGROKAHAI): valor por comida = mercado del mes ÷ comidas del mes
+    (o el valor que se escriba a mano). Cada persona carga sus comidas del mes × valor por comida,
+    repartido entre sus labores según sus horas (aquí SÍ cuentan Viaje y Compensatorio, porque
+    la gente come en la finca). Si en el mes no se registraron comidas, el mercado se reparte por horas.
     La mano de obra de cocina ya entra sola, como labor 8-COCINA en el CASINO.
   * INSUMOS: cantidad consumida × precio promedio de las compras de ese producto
     hasta la fecha del consumo (versión 1; el PEPS completo llega con Inventario).
@@ -47,11 +49,22 @@ def calcular_costos_mes(con, anio, mes):
     reg["valor_nomina"] = pd.to_numeric(reg["valor_nomina"], errors="coerce").fillna(0.0)
     reg["mano_obra"] = (reg["horas_costeo"] / total_persona.where(total_persona > 0)).fillna(0.0) * reg["valor_nomina"]
 
-    # --- Alimentación (mercado del mes repartido por horas)
-    ali = leer_sql(con, "SELECT valor_mercado FROM alimentacion_mes WHERE anio = ? AND mes = ?", (anio, mes))
+    # --- Alimentación
+    ali = leer_sql(con, "SELECT valor_mercado, valor_por_comida FROM alimentacion_mes WHERE anio = ? AND mes = ?", (anio, mes))
     mercado = float(pd.to_numeric(ali["valor_mercado"], errors="coerce").fillna(0).sum()) if not ali.empty else 0.0
-    horas_mes = reg["horas"].sum()
-    reg["alimentacion"] = reg["horas"] / horas_mes * mercado if horas_mes > 0 else 0.0
+    manual = float(pd.to_numeric(ali["valor_por_comida"], errors="coerce").fillna(0).sum()) if not ali.empty else 0.0
+    com = leer_sql(con, "SELECT persona_id, SUM(comidas) AS comidas FROM alimentacion_dia WHERE fecha >= ? AND fecha < ? "
+                        "GROUP BY persona_id", (ini, fin))
+    total_comidas = float(pd.to_numeric(com["comidas"], errors="coerce").fillna(0).sum()) if not com.empty else 0.0
+    if total_comidas > 0:
+        valor_comida = manual if manual > 0 else (mercado / total_comidas)
+        reg = reg.merge(com, on="persona_id", how="left")
+        reg["comidas"] = pd.to_numeric(reg["comidas"], errors="coerce").fillna(0.0)
+        horas_persona = reg.groupby("persona_id")["horas"].transform("sum")
+        reg["alimentacion"] = (reg["horas"] / horas_persona.where(horas_persona > 0)).fillna(0.0) * reg["comidas"] * valor_comida
+    else:
+        horas_mes = reg["horas"].sum()
+        reg["alimentacion"] = reg["horas"] / horas_mes * mercado if horas_mes > 0 else 0.0
 
     # --- Insumos (precio promedio de compras hasta la fecha del consumo)
     reg["insumos"] = 0.0
@@ -78,3 +91,20 @@ def personas_sin_nomina(con, anio, mes):
                             WHERE r.fecha >= ? AND r.fecha < ?
                               AND r.persona_id NOT IN (SELECT persona_id FROM nomina_mes WHERE anio = ? AND mes = ?)
                             ORDER BY p.nombre""", (ini, fin, int(anio), int(mes)))["nombre"].tolist()
+
+
+def resumen_alimentacion(con, anio, mes):
+    """Comidas del mes (desde la captura) y valor por comida."""
+    ini, fin = rango_mes(int(anio), int(mes))
+    com = leer_sql(con, "SELECT COALESCE(SUM(comidas),0) AS n FROM alimentacion_dia WHERE fecha >= ? AND fecha < ?", (ini, fin))
+    return int(com["n"][0] or 0)
+
+
+def comidas_sin_labores(con, anio, mes):
+    """Personas que comieron en el mes pero no tienen labores registradas: su alimentación no se puede repartir."""
+    ini, fin = rango_mes(int(anio), int(mes))
+    return leer_sql(con, """SELECT p.nombre, SUM(a.comidas) AS comidas FROM alimentacion_dia a
+                            JOIN personal p ON p.persona_id = a.persona_id
+                            WHERE a.fecha >= ? AND a.fecha < ? AND a.comidas > 0
+                              AND a.persona_id NOT IN (SELECT persona_id FROM registros WHERE fecha >= ? AND fecha < ?)
+                            GROUP BY p.nombre ORDER BY p.nombre""", (ini, fin, ini, fin))

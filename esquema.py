@@ -136,6 +136,10 @@ TABLAS_FINCA = [
         anio INTEGER, mes INTEGER, valor_mercado REAL, n_comidas INTEGER, valor_por_comida REAL,
         PRIMARY KEY (anio, mes)
     )""",
+    # Comidas que recibió cada persona cada día (se registra en Captura de Campo)
+    """CREATE TABLE IF NOT EXISTS alimentacion_dia (
+        fecha TEXT, persona_id INTEGER, comidas INTEGER, PRIMARY KEY (fecha, persona_id)
+    )""",
     # Producción y censo (divisores del costo unitario)
     """CREATE TABLE IF NOT EXISTS produccion (
         prod_id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT, ubicacion TEXT,
