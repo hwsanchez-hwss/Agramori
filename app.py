@@ -185,20 +185,57 @@ def pantalla_primer_admin():
                     st.error(str(e))
 
 
+FOTO_INGRESO = Path(__file__).parent / "assets" / "ingreso.jpg"
+
+
+@st.cache_data(show_spinner=False)
+def foto_ingreso():
+    return base64.b64encode(FOTO_INGRESO.read_bytes()).decode() if FOTO_INGRESO.exists() else ""
+
+
 def pantalla_login():
     if leer_sql(con_control(), "SELECT COUNT(*) AS n FROM usuarios")["n"][0] == 0:
         pantalla_primer_admin()
         return
-    st.markdown(f"<h1 style='color:{VERDE};margin-bottom:0'>🌱 AGRAMORI</h1>"
-                "<p style='color:#555'>Gestión de fincas: labores, costos e inventario</p>", unsafe_allow_html=True)
-    with st.form("login"):
-        usuario = st.text_input("Usuario").strip().lower()
-        clave = st.text_input("Clave", type="password")
-        entrar = st.form_submit_button("Entrar")
+    st.markdown("""<style>
+      .block-container {max-width: 1250px; padding-top: 3.2rem}
+      [data-testid="stForm"] {border: 0; padding: 0}
+      .st-key-login_caja {background:#fff; border:1px solid #E3E8EF; border-radius:16px; padding:2rem 2rem 1.6rem;
+                          box-shadow:0 10px 30px rgba(18,38,63,.10)}
+      .st-key-login_caja [data-testid="stFormSubmitButton"] button {width:100%; background:#1F3A5F; color:#fff; border:0;
+                          min-height:2.6rem; font-weight:700; letter-spacing:.04em}
+      .st-key-login_caja [data-testid="stFormSubmitButton"] button:hover {background:#2C5282; color:#fff}
+    </style>""", unsafe_allow_html=True)
+    foto = foto_ingreso()
+    izq, der = st.columns([1.45, 1], gap="large", vertical_alignment="center")
+    izq.markdown(
+        f"<div style='height:560px;border-radius:18px;overflow:hidden;position:relative;"
+        f"background:url(data:image/jpeg;base64,{foto}) center 40%/cover;box-shadow:0 10px 30px rgba(0,0,0,.18)'>"
+        f"<div style='position:absolute;inset:auto 0 0 0;padding:2.2rem 2rem 1.6rem;"
+        f"background:linear-gradient(0deg,rgba(14,30,52,.92) 0%,rgba(14,30,52,.55) 60%,rgba(14,30,52,0) 100%)'>"
+        f"<div style='color:#E8C766;font-size:.7rem;letter-spacing:.28em;font-weight:700'>GESTIÓN DE FINCAS</div>"
+        f"<div style='color:#fff;font-size:1.7rem;font-weight:800;line-height:1.2;margin:.3rem 0 .35rem'>"
+        f"Cada labor, cada lote, cada peso<br>en un solo lugar.</div>"
+        f"<div style='color:#DCE6F2;font-size:.85rem'>Labores · Costos · Inventario · Monitoreo de plagas · Mapas</div>"
+        f"</div><div style='position:absolute;left:0;right:0;bottom:0;height:4px;"
+        f"background:linear-gradient(90deg,#C8941B,#E8C766,#C8941B)'></div></div>",
+        unsafe_allow_html=True)
+    with der.container(key="login_caja"):
+        st.markdown("<div style='font-size:2rem;font-weight:800;color:#1F3A5F;line-height:1.1'>🌱 AGRAMORI</div>"
+                    "<div style='color:#6B7685;font-size:.88rem;margin:.25rem 0 1.3rem'>Ingresa con tu usuario y clave</div>",
+                    unsafe_allow_html=True)
+        with st.form("login"):
+            usuario = st.text_input("Usuario", placeholder="tu usuario").strip().lower()
+            clave = st.text_input("Clave", type="password", placeholder="••••••")
+            entrar = st.form_submit_button("ENTRAR", width="stretch")
+        aviso_login = st.empty()
+        st.markdown("<div style='color:#9AA4B2;font-size:.72rem;margin-top:1rem;text-align:center'>"
+                    "Cada finca ve solo su información · ¿Olvidaste la clave? Pídela a tu administrador</div>",
+                    unsafe_allow_html=True)
     if entrar:
         df = leer_sql(con_control(), "SELECT * FROM usuarios WHERE usuario = ? AND activo = 1", (usuario,))
         if df.empty or not clave_correcta(clave, df["sal"][0], df["clave_hash"][0]):
-            st.error("Usuario o clave incorrectos.")
+            aviso_login.error("Usuario o clave incorrectos.")
             return
         st.session_state["usuario"] = usuario
         st.session_state["nombre"] = df["nombre"][0]
