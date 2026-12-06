@@ -1316,10 +1316,10 @@ if "aviso" in st.session_state:
     st.success(st.session_state.pop("aviso"))
 # Qué ve cada rol
 PESTANAS = {
-    "ADMIN": ["Inicio", "Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras", "Nómina y Alimentación", "Costos",
-              "Personal"],
-    "ASESOR": ["Inicio", "Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras", "Nómina y Alimentación", "Costos",
-               "Personal"],
+    "ADMIN": ["Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras", "Nómina y Alimentación", "Costos",
+              "Personal", "Inicio"],
+    "ASESOR": ["Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras", "Nómina y Alimentación", "Costos",
+               "Personal", "Inicio"],
     "SUPERVISOR": ["Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras"],
     "DUENO": ["Inicio", "Monitoreo Cítricos", "Mapa", "Costos"],
 }
