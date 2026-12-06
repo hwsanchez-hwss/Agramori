@@ -24,20 +24,38 @@ from reglas import actividades_permitidas, clave_correcta, resolver_costeo, sin_
 
 st.set_page_config(page_title="AGRAMORI", page_icon="🌱", layout="wide")
 
-VERDE, ROJO = "#1B5E20", "#C62828"
+VERDE, ROJO = "#1F3A5F", "#C62828"   # color principal de AGRAMORI: azul profundo (VERDE se deja como nombre)
 # Cada vez que se agregan tablas nuevas se sube este número: así cada sesión abierta las crea
 # (antes, una sesión abierta antes de la actualización no creaba las tablas nuevas).
 VERSION_ESQUEMA = "0.7"
 st.markdown(
     f"""<style>
-    /* Espacios: menos aire arriba y entre elementos, para que cada pantalla quepa en un pantallazo */
-    .block-container {{padding-top: 2.8rem; padding-bottom: 1.5rem; max-width: 1500px}}
-    [data-testid="stVerticalBlock"] {{gap: .55rem}}
+    /* Vista compacta para PC: letra un poco menor, campos más bajos y menos aire entre elementos */
+    html, body, [class*="css"] {{font-size: 14px}}
+    .block-container {{padding-top: 2.6rem; padding-bottom: 3rem; padding-left: 1.6rem; padding-right: 1.6rem; max-width: 1600px}}
+    [data-testid="stVerticalBlock"] {{gap: .38rem}}
+    [data-testid="stHorizontalBlock"] {{gap: .6rem}}
     [data-testid="stHeader"] {{height: 2.2rem; background: transparent}}
-    h5 {{margin: .4rem 0 .1rem !important; padding: 0 !important}}
-    .stTabs [data-baseweb="tab-list"] {{gap: 1.2rem}}
-    .stTabs [data-baseweb="tab"] {{padding: .35rem 0; font-weight: 600}}
-    [data-testid="stMetricValue"] {{font-size: 1.45rem}}
+    [data-testid="stSidebar"] {{min-width: 230px !important; max-width: 250px !important}}
+    [data-testid="stSidebarContent"] {{padding-top: .4rem}}
+    h1, h2, h3 {{margin: .2rem 0 .1rem !important; padding: 0 !important}}
+    h3 {{font-size: 1.15rem !important}}
+    h5 {{font-size: .95rem !important; margin: .25rem 0 0 !important; padding: 0 !important}}
+    [data-testid="stWidgetLabel"] p {{font-size: .8rem !important}}
+    [data-testid="stWidgetLabel"] {{min-height: 1.1rem; margin-bottom: .05rem}}
+    div[data-baseweb="select"] > div, div[data-baseweb="input"], div[data-baseweb="base-input"] {{min-height: 2.1rem}}
+    div[data-baseweb="select"] > div {{padding-top: 0; padding-bottom: 0}}
+    input, textarea, div[data-baseweb="select"] span {{font-size: .88rem !important}}
+    .stButton button, .stDownloadButton button, [data-testid="stFormSubmitButton"] button {{min-height: 2.1rem; padding: .2rem .9rem}}
+    .stTabs [data-baseweb="tab-list"] {{gap: 1rem}}
+    .stTabs [data-baseweb="tab"] {{padding: .25rem 0; font-weight: 600; font-size: .9rem}}
+    .stTabs [data-baseweb="tab-panel"] {{padding-top: .5rem}}
+    [data-testid="stMetric"] {{padding: 0}}
+    [data-testid="stMetricLabel"] p {{font-size: .78rem !important}}
+    [data-testid="stMetricValue"] {{font-size: 1.25rem}}
+    [data-testid="stExpander"] summary {{padding: .35rem .7rem}}
+    div[data-testid="stVerticalBlockBorderWrapper"] > div {{padding: .55rem .8rem}}
+    [data-testid="stCaptionContainer"] {{font-size: .78rem}}
     .st-key-guardar_dia button, .st-key-agregar_bloque button {{background:{VERDE};color:white;border:0}}
     .st-key-quitar_bloque button {{background:{ROJO};color:white;border:0}}
     </style>""",
@@ -78,16 +96,16 @@ def cabezote(cod_finca, nombre):
                                     f"{ha:,.1f} ha".replace(",", "X").replace(".", ",").replace("X", ".") if ha else "",
                                     f"{plantas:,} plantas".replace(",", ".") if plantas else ""] if x)
     foto = foto_cabezote(cod_finca)
-    fondo = (f"linear-gradient(95deg,rgba(10,40,20,.92) 0%,rgba(16,64,30,.70) 38%,rgba(16,64,30,.10) 75%),"
-             f"url(data:image/jpeg;base64,{foto}) center 45%/cover") if foto else "linear-gradient(95deg,#0B3D1C,#2E7D32)"
+    fondo = (f"linear-gradient(95deg,rgba(14,30,52,.92) 0%,rgba(31,58,95,.68) 38%,rgba(31,58,95,.08) 75%),"
+             f"url(data:image/jpeg;base64,{foto}) center 45%/cover") if foto else "linear-gradient(95deg,#12263F,#2C5282)"
     st.markdown(
         f"<div style='border-radius:14px;overflow:hidden;margin:0 0 .4rem;background:{fondo};"
         f"box-shadow:0 3px 14px rgba(0,0,0,.15)'>"
-        f"<div style='padding:1.15rem 1.6rem;min-height:118px;display:flex;flex-direction:column;justify-content:center'>"
-        f"<div style='color:#E8C766;font-size:.72rem;letter-spacing:.24em;font-weight:700'>🌱 AGRAMORI · GESTIÓN DE FINCAS</div>"
-        f"<div style='color:#fff;font-size:1.85rem;font-weight:800;line-height:1.15;margin:.15rem 0;"
+        f"<div style='padding:.7rem 1.4rem;min-height:84px;display:flex;flex-direction:column;justify-content:center'>"
+        f"<div style='color:#E8C766;font-size:.66rem;letter-spacing:.24em;font-weight:700'>🌱 AGRAMORI · GESTIÓN DE FINCAS</div>"
+        f"<div style='color:#fff;font-size:1.5rem;font-weight:800;line-height:1.15;margin:.15rem 0;"
         f"text-shadow:0 2px 6px rgba(0,0,0,.45)'>{nombre}</div>"
-        f"<div style='color:#DCEBDD;font-size:.88rem'>{datos}</div></div>"
+        f"<div style='color:#DCE6F2;font-size:.8rem'>{datos}</div></div>"
         f"<div style='height:4px;background:linear-gradient(90deg,#C8941B,#E8C766,#C8941B)'></div></div>",
         unsafe_allow_html=True)
 
@@ -224,10 +242,10 @@ def pantalla_inicio(cod_finca):
 #   (Mismo flujo de AGROKAHAI: una persona puede hacer varias labores en un día.)
 # ======================================================================
 CSS_CAPTURA = """<style>
-.cap-titulo{font-size:.78rem;font-weight:700;letter-spacing:.06em;color:#1B5E20;text-transform:uppercase;margin:0 0 .2rem}
+.cap-titulo{font-size:.78rem;font-weight:700;letter-spacing:.06em;color:#1F3A5F;text-transform:uppercase;margin:0 0 .2rem}
 .cap-resumen{display:flex;gap:.5rem;flex-wrap:wrap;margin:.1rem 0 .3rem}
-.cap-dato{background:#F1F8E9;border:1px solid #C5E1A5;border-radius:8px;padding:.25rem .7rem;font-size:.85rem}
-.cap-dato b{color:#1B5E20}
+.cap-dato{background:#EEF3F9;border:1px solid #C3D3E6;border-radius:8px;padding:.25rem .7rem;font-size:.85rem}
+.cap-dato b{color:#1F3A5F}
 .cap-aviso{background:#FFF8E1;border:1px solid #FFE082;border-radius:8px;padding:.25rem .7rem;font-size:.85rem}
 div[data-testid="stVerticalBlockBorderWrapper"]{padding-top:.2rem}
 </style>"""
@@ -326,14 +344,16 @@ def pantalla_captura(cod_finca):
         else:
             b5.selectbox("Objetivo", ["—"], disabled=True, key=k("obj_no"))
         observacion = b6.text_input("Observación", key=k("obs"))
+        # Segundo equipo: en la misma línea, debajo de Equipo / Producto / Cant. para que no gaste espacio
         equipo2, producto2, u_prod2, cant_prod2 = "", "", "", 0.0
-        if st.toggle("Trabajó un segundo equipo en esta actividad (ej. tractor + estacionaria)", key=k("dos_eq")):
-            e1, e2, e3, e4 = st.columns([1, 1.3, 1.8, 3.3])
-            e1.markdown("<div class='cap-dato' style='margin-top:1.9rem'>Equipo 2</div>", unsafe_allow_html=True)
+        e1, e2, e3, e4, _e5 = st.columns([1, 1.3, 1.8, .9, 2.4])
+        if st.session_state.get(k("dos_eq")):
+            e1.markdown("<div style='height:1.55rem'></div>", unsafe_allow_html=True)
+        if e1.toggle("2º equipo", key=k("dos_eq"), help="Actívalo si trabajaron dos equipos en esta labor "
+                                                         "(ej. tractor con ACPM + estacionaria con gasolina)."):
             equipo2 = e2.selectbox("Equipo 2", [""] + [e for e in cfg["equipos"] if e != equipo], key=k("eq2"),
                                    format_func=lambda x: x or "—")
-            producto2 = e3.selectbox("Producto que gastó el equipo 2", lista_p, key=k("prod2"),
-                                     format_func=lambda x: x or "—")
+            producto2 = e3.selectbox("Producto del equipo 2", lista_p, key=k("prod2"), format_func=lambda x: x or "—")
             u_prod2 = productos.loc[productos["producto"] == producto2, "unidad"].iloc[0] if producto2 else ""
             cant_prod2 = e4.number_input(f"Cant. {u_prod2}".strip(), min_value=0.0, step=0.1, key=k("cprod2"),
                                          disabled=not producto2)
@@ -1019,7 +1039,7 @@ def cit_importar(con, cod_finca, lotes):
 # Pantalla: Mapa (lotes y recorridos GPS)
 # ======================================================================
 SATELITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-ESCALA = [(0.0, "#E8F5E9"), (0.5, "#66BB6A"), (1.0, "#1B5E20")]
+ESCALA = [(0.0, "#FFF6DD"), (0.5, "#E0A63A"), (1.0, "#8A4B08")]
 
 
 def _figura_mapa(pol, satelite, alto=560):
@@ -1183,7 +1203,7 @@ def mapa_recorridos(con, cod_finca):
         fig = _figura_mapa(base, satelite)
     else:
         fig = _figura_mapa(pol, satelite)
-        _dibujar_lotes(fig, pol, {l: "#C8E6C9" for l in pol["ubicacion"].unique()}, {})
+        _dibujar_lotes(fig, pol, {l: "#F3E3B8" for l in pol["ubicacion"].unique()}, {})
     paleta = ["#1565C0", "#C62828", "#6A1B9A", "#EF6C00", "#00838F", "#AD1457", "#283593", "#558B2F"]
     color_disp = {d: paleta[i % len(paleta)] for i, d in enumerate(sorted(rec["dispositivo"].unique()))}
     vistos = set()
@@ -1290,8 +1310,9 @@ if "usuario" not in st.session_state:
 rol = st.session_state["rol"]
 fincas = fincas_del_usuario()
 with st.sidebar:
-    st.markdown(f"<h2 style='color:{VERDE};margin:0'>🌱 AGRAMORI</h2>", unsafe_allow_html=True)
-    st.caption(f"{st.session_state['nombre']} · {rol}")
+    st.markdown(f"<div style='color:{VERDE};font-size:1.45rem;font-weight:800;line-height:1.2'>🌱 AGRAMORI</div>"
+                f"<div style='color:#6B7685;font-size:.75rem;margin:.1rem 0 .3rem'>{st.session_state['nombre']} · {rol}</div>",
+                unsafe_allow_html=True)
     if fincas.empty and rol != "ADMIN":
         st.warning("No tienes fincas asignadas.")
         st.stop()
