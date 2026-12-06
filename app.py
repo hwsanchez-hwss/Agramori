@@ -13,6 +13,10 @@ import streamlit as st
 from db import conectar_desde_secretos, ejecutar, leer_sql, nativo
 from esquema import TABLAS_CATALOGO, TABLAS_CONTROL, TABLAS_FINCA, crear_tablas
 from cargar_bases import cargar_catalogo, cargar_finca, guardar_usuario
+import math
+
+from citricos import (CONTEOS, NOMBRES, OPCIONES_MUESTREO, PARAMETROS, SI_NO, TABLAS_CITRICOS, calcular_visita,
+                      guardar_visita, importar_jp_citrus, parametros_finca, parametros_lote, resumen_visitas)
 from costos import calcular_costos_mes, personas_sin_nomina, rango_mes
 from reglas import actividades_permitidas, clave_correcta, resolver_costeo
 
@@ -51,7 +55,7 @@ def con_finca(cod_finca):
     con = conectar_desde_secretos(st.secrets, "fincas", cod_finca)
     marca = f"finca_ok_{cod_finca}"
     if marca not in st.session_state:  # agrega tablas nuevas si la base es de una versión anterior
-        crear_tablas(con, TABLAS_FINCA)
+        crear_tablas(con, TABLAS_FINCA + TABLAS_CITRICOS)
         st.session_state[marca] = True
     return con
 
@@ -564,6 +568,227 @@ def pantalla_admin(cod_finca):
 
 
 # ======================================================================
+# Pantalla: Monitoreo Cítricos (antes JP_Citrus)
+# ======================================================================
+COLOR_SEM = {"VERDE": "#2E7D32", "AMARILLO": "#F9A825", "ROJO": "#C62828", "SIN DATOS": "#9E9E9E"}
+
+
+def lotes_citricos(cod_finca):
+    ub = config_finca(cod_finca)["ubicaciones"]
+    return ub[(ub["area"] == "LOTE") & ub["cultivo_cod"].fillna("").str.contains("CIT")]
+
+
+def chip(nombre, sem):
+    return (f"<span style='display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:10px;"
+            f"background:{COLOR_SEM.get(sem, '#9E9E9E')};color:white;font-size:.78rem'>{nombre}</span>")
+
+
+def pantalla_citricos(cod_finca):
+    con = con_finca(cod_finca)
+    lotes = lotes_citricos(cod_finca)
+    if lotes.empty:
+        st.info("Esta finca no tiene lotes de cítricos. En la plantilla, pon CÍTRICOS, NARANJA o LIMÓN en la columna CULTIVO.")
+        return
+    rol = st.session_state["rol"]
+    nombres = ["Tablero"]
+    if rol in ("ADMIN", "ASESOR", "SUPERVISOR"):
+        nombres.append("Nueva visita")
+    if rol in ("ADMIN", "ASESOR"):
+        nombres += ["Parámetros", "Visitas guardadas"]
+    if rol == "ADMIN":
+        nombres.append("Importar histórico")
+    sub = st.tabs(nombres)
+    pantallas = {"Tablero": cit_tablero, "Nueva visita": cit_nueva_visita, "Parámetros": cit_parametros,
+                 "Visitas guardadas": cit_visitas_guardadas, "Importar histórico": cit_importar}
+    for n, t in zip(nombres, sub):
+        with t:
+            pantallas[n](con, cod_finca, lotes)
+
+
+def cit_tablero(con, cod_finca, lotes):
+    import plotly.graph_objects as go
+    c1, c2, c3 = st.columns([1, 1, 2])
+    hoy = date.today()
+    desde = c1.date_input("Desde", value=date(hoy.year - 1, hoy.month, 1), format="DD/MM/YYYY", key="cit_desde")
+    hasta = c2.date_input("Hasta", value=hoy, format="DD/MM/YYYY", key="cit_hasta")
+    sel = c3.multiselect("Lotes", lotes["ubicacion"].tolist(), key="cit_lotes")
+    df = resumen_visitas(con, desde.isoformat(), hasta.isoformat())
+    if df.empty:
+        st.info("No hay visitas de monitoreo en ese periodo.")
+        return
+    if sel:
+        df = df[df["ubicacion"].isin(sel)]
+    p = parametros_finca(con)
+
+    st.markdown("##### Última visita de cada lote")
+    ult = df.sort_values("fecha").groupby("ubicacion").tail(1).sort_values("ubicacion")
+    cols = st.columns(min(len(ult), 5) or 1)
+    for k, r in enumerate(ult.itertuples()):
+        with cols[k % len(cols)]:
+            color = COLOR_SEM.get(r.sem_acaros, "#9E9E9E")
+            st.markdown(
+                f"<div style='border:1px solid #ddd;border-left:6px solid {color};border-radius:8px;padding:8px 10px;margin-bottom:8px'>"
+                f"<div style='font-weight:700'>{r.ubicacion}</div>"
+                f"<div style='font-size:.8rem;color:#666'>{r.fecha} · {r.arboles_evaluados} árboles</div>"
+                f"<div style='font-size:1.5rem;font-weight:800;color:{color}'>{r.umbral:.2f}</div>"
+                f"<div style='font-size:.75rem;color:#666'>umbral de acción ácaros</div>"
+                + chip("Ácaros", r.sem_acaros) + chip("Diaphorina", r.sem_diaphorina) + chip("Áfidos", r.sem_afidos)
+                + chip("Trips", r.sem_trips) + chip("Antracnosis", r.sem_antracnosis) + "</div>",
+                unsafe_allow_html=True)
+
+    st.markdown("##### Umbral de acción de ácaros en el tiempo")
+    fig = go.Figure()
+    for lote, g in df.sort_values("fecha").groupby("ubicacion"):
+        fig.add_trace(go.Scatter(x=g["fecha"], y=g["umbral"], mode="lines+markers", name=lote))
+    fig.add_hline(y=p["acaros_alerta"], line_dash="dash", line_color=COLOR_SEM["AMARILLO"], annotation_text="alerta")
+    fig.add_hline(y=p["acaros_aplicacion"], line_dash="dash", line_color=COLOR_SEM["ROJO"], annotation_text="aplicación")
+    fig.update_layout(height=380, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="Índice (blanco + tostador)",
+                      legend=dict(orientation="h"))
+    st.plotly_chart(fig, width="stretch")
+
+    st.markdown("##### Otras plagas: % de árboles con presencia")
+    plaga = st.selectbox("Plaga", ["diaphorina", "trips", "afidos", "antracnosis", "flor", "mg_fruto", "mg_hoja"],
+                         format_func=lambda x: {"diaphorina": "Diaphorina", "trips": "Trips", "afidos": "Áfidos",
+                                                "antracnosis": "Antracnosis (sobre caída de pétalo)", "flor": "Árboles con flor",
+                                                "mg_fruto": "Mancha grasienta fruto", "mg_hoja": "Mancha grasienta hoja"}[x])
+    fig2 = go.Figure()
+    for lote, g in df.sort_values("fecha").groupby("ubicacion"):
+        fig2.add_trace(go.Scatter(x=g["fecha"], y=g[plaga] * 100, mode="lines+markers", name=lote))
+    lim = {"diaphorina": "diaph", "trips": "trips", "afidos": "afidos", "antracnosis": "antrac"}.get(plaga)
+    if lim:
+        fig2.add_hline(y=p[f"{lim}_alerta"] * 100, line_dash="dash", line_color=COLOR_SEM["AMARILLO"], annotation_text="alerta")
+        fig2.add_hline(y=p[f"{lim}_aplicacion"] * 100, line_dash="dash", line_color=COLOR_SEM["ROJO"], annotation_text="aplicación")
+    fig2.update_layout(height=320, margin=dict(l=10, r=10, t=10, b=10), yaxis_title="% de árboles", legend=dict(orientation="h"))
+    st.plotly_chart(fig2, width="stretch")
+
+    st.markdown("##### Detalle por visita")
+    vista = df[["fecha", "ubicacion", "monitor", "arboles_evaluados", "meta_arboles", "campo_lupa", "acaros_blancos",
+                "acaros_tostadores", "indice_blanco", "indice_tostador", "umbral", "sem_acaros", "incidencia_blanco",
+                "incidencia_tostador", "diaphorina", "sem_diaphorina", "afidos", "sem_afidos", "trips", "sem_trips",
+                "antracnosis", "sem_antracnosis", "flor", "mg_hoja", "mg_fruto"]].sort_values(["fecha", "ubicacion"], ascending=[False, True])
+    pct = lambda x: f"{x * 100:.1f}%"
+    fmt = {c: pct for c in ["incidencia_blanco", "incidencia_tostador", "diaphorina", "afidos", "trips", "antracnosis",
+                            "flor", "mg_hoja", "mg_fruto"]}
+    fmt.update({"indice_blanco": "{:.3f}", "indice_tostador": "{:.3f}", "umbral": "{:.3f}", "campo_lupa": "{:.1f}"})
+    pintar = lambda v: f"color:white;background-color:{COLOR_SEM[v]}" if v in COLOR_SEM else ""
+    st.dataframe(vista.style.format(fmt, na_rep="").map(pintar, subset=[c for c in vista.columns if c.startswith("sem_")]),
+                 hide_index=True, width="stretch")
+    st.download_button("⬇️ Descargar CSV", vista.to_csv(index=False).encode("utf-8-sig"),
+                       file_name=f"monitoreo_citricos_{cod_finca}.csv", mime="text/csv")
+
+
+def cit_nueva_visita(con, cod_finca, lotes):
+    v = st.session_state.get("v_cit", 0)
+    c1, c2, c3, c4 = st.columns(4)
+    lote = c1.selectbox("Lote", lotes["ubicacion"].tolist(), index=None, key=f"cit_lote_{v}")
+    fecha = c2.date_input("Fecha", value=date.today(), format="DD/MM/YYYY", key=f"cit_fecha_{v}")
+    if not lote:
+        st.caption("Escoge el lote para empezar.")
+        return
+    base = parametros_lote(con, lote)
+    pct = c3.selectbox("% de muestreo", OPCIONES_MUESTREO, index=OPCIONES_MUESTREO.index(base["pct_muestreo"])
+                       if base["pct_muestreo"] in OPCIONES_MUESTREO else 4, format_func=lambda x: f"{x * 100:g}%",
+                       key=f"cit_pct_{v}")
+    personal = leer_sql(con, "SELECT nombre FROM personal WHERE activo = 1 ORDER BY nombre")["nombre"].tolist()
+    monitor = c4.selectbox("Monitor", personal, index=None, key=f"cit_mon_{v}") if personal else \
+        c4.text_input("Monitor", key=f"cit_mon_{v}").upper()
+    p = parametros_lote(con, lote, pct)
+    meta = math.ceil(p["arboles_lote"] * pct - 1e-9) if p["arboles_lote"] else 20
+    st.caption(f"Árboles en el lote: {p['arboles_lote']}  ·  Meta: **{meta} árboles**  ·  "
+               f"Frutos por árbol: {p['frutos_por_arbol']:g}  ·  Factor lupa: {p['factor_lupa']:g}")
+    st.markdown("Ácaros: **AB** = blanco, **AT** = tostador, contados por tamaño de fruto. Marca las casillas con presencia.")
+    plantilla = pd.DataFrame({"numero_arbol": range(1, meta + 1)})
+    for c in CONTEOS:
+        plantilla[c] = 0
+    for c in SI_NO:
+        plantilla[c] = False
+    plantilla["observaciones"] = ""
+    config = {"numero_arbol": st.column_config.NumberColumn("Árbol", disabled=True, width="small")}
+    config.update({c: st.column_config.NumberColumn(NOMBRES[c], min_value=0, step=1, width="small") for c in CONTEOS})
+    config.update({c: st.column_config.CheckboxColumn(NOMBRES[c], width="small") for c in SI_NO})
+    config["observaciones"] = st.column_config.TextColumn("Observaciones")
+    arboles = st.data_editor(plantilla, hide_index=True, width="stretch", num_rows="dynamic", column_config=config,
+                             key=f"cit_grid_{v}_{lote}_{meta}")
+    arboles = arboles.dropna(subset=["numero_arbol"])
+    r = calcular_visita(arboles, p)
+    color = COLOR_SEM.get(r["sem_acaros"], "#9E9E9E")
+    st.markdown(f"<div style='font-size:1.1rem'>Umbral de acción ácaros: <b style='color:{color}'>{r['umbral']:.3f}</b> "
+                f"(alerta {p['acaros_alerta']:g} · aplicación {p['acaros_aplicacion']:g})</div>"
+                + chip("Ácaros", r["sem_acaros"]) + chip(f"Diaphorina {r['diaphorina'] * 100:.0f}%", r["sem_diaphorina"])
+                + chip(f"Áfidos {r['afidos'] * 100:.0f}%", r["sem_afidos"]) + chip(f"Trips {r['trips'] * 100:.0f}%", r["sem_trips"])
+                + chip(f"Antracnosis {r['antracnosis'] * 100:.0f}%", r["sem_antracnosis"]), unsafe_allow_html=True)
+    obs = st.text_input("Observaciones de la visita", key=f"cit_obs_{v}")
+    if st.button("💾 Guardar visita", key="cit_guardar"):
+        if not monitor:
+            st.error("Escoge el monitor.")
+            return
+        guardar_visita(con, lote, fecha.isoformat(), arboles, monitor=monitor, observaciones=obs,
+                       pct_muestreo=pct, usuario=st.session_state["usuario"])
+        st.session_state["v_cit"] = v + 1
+        st.session_state["aviso"] = f"✅ Visita de {lote} guardada: {len(arboles)} árboles, umbral {r['umbral']:.3f} ({r['sem_acaros']})."
+        st.rerun()
+
+
+def cit_parametros(con, cod_finca, lotes):
+    st.markdown("##### Parámetros de la finca")
+    p = parametros_finca(con)
+    tabla = pd.DataFrame([{"clave": k, "parámetro": d, "valor": p[k]} for k, (_, d) in PARAMETROS.items()])
+    ed = st.data_editor(tabla, hide_index=True, width="stretch", disabled=["clave", "parámetro"],
+                        column_config={"clave": None, "valor": st.column_config.NumberColumn("Valor", format="%.3f")},
+                        key="cit_par_finca")
+    st.markdown("##### Ajustes por lote (vacío = el de la finca)")
+    actual = leer_sql(con, "SELECT * FROM cit_lotes")
+    tl = lotes[["ubicacion", "n_plantas"]].merge(actual, on="ubicacion", how="left")
+    edl = st.data_editor(tl, hide_index=True, width="stretch", disabled=["ubicacion", "n_plantas"],
+                         column_config={"ubicacion": "Lote", "n_plantas": "Árboles (de Ubicaciones)",
+                                        "pct_muestreo": st.column_config.NumberColumn("% muestreo", format="%.3f"),
+                                        "frutos_por_arbol": st.column_config.NumberColumn("Frutos por árbol"),
+                                        "factor_lupa": st.column_config.NumberColumn("Factor lupa")},
+                         key="cit_par_lotes")
+    if st.button("💾 Guardar parámetros", key="cit_guardar_par"):
+        for r in ed.itertuples():
+            ejecutar(con, "INSERT OR REPLACE INTO cit_parametros (clave, valor) VALUES (?,?)", (r.clave, float(r.valor)))
+        for r in edl.itertuples():
+            vals = [None if pd.isna(x) else float(x) for x in (r.pct_muestreo, r.frutos_por_arbol, r.factor_lupa)]
+            ejecutar(con, "INSERT OR REPLACE INTO cit_lotes (ubicacion, pct_muestreo, frutos_por_arbol, factor_lupa) "
+                          "VALUES (?,?,?,?)", [r.ubicacion] + vals)
+        st.success("Parámetros guardados.")
+
+
+def cit_visitas_guardadas(con, cod_finca, lotes):
+    vis = leer_sql(con, """SELECT v.id, v.fecha, v.ubicacion, v.monitor, v.origen,
+                           (SELECT COUNT(*) FROM cit_arboles a WHERE a.visita_id = v.id) AS arboles
+                           FROM cit_visitas v ORDER BY v.fecha DESC, v.ubicacion""")
+    if vis.empty:
+        st.info("Todavía no hay visitas.")
+        return
+    st.dataframe(vis.drop(columns="id"), hide_index=True, width="stretch")
+    etiquetas = {r.id: f"{r.fecha} · {r.ubicacion} · {r.monitor or ''} · {r.arboles} árboles" for r in vis.itertuples()}
+    elegida = st.selectbox("Eliminar una visita", list(etiquetas), format_func=etiquetas.get, index=None, key="cit_del")
+    if elegida:
+        if st.checkbox("Confirmo que quiero eliminar esta visita y sus árboles", key="cit_del_ok"):
+            if st.button("Eliminar visita", key="cit_del_btn"):
+                con.execute("DELETE FROM cit_arboles WHERE visita_id = ?", (elegida,))
+                ejecutar(con, "DELETE FROM cit_visitas WHERE id = ?", (elegida,))
+                st.session_state["aviso"] = "Visita eliminada."
+                st.rerun()
+
+
+def cit_importar(con, cod_finca, lotes):
+    st.markdown("Sube el Excel de JP_Citrus (**INFORME_TECNICO_CITRICOS**). Se toman sus hojas CAPTURA y PARAMETROS. "
+                "Los lotes deben llamarse igual en las Ubicaciones de esta finca. Se puede repetir sin duplicar.")
+    nombre_jp = st.text_input("Nombre de la finca en JP_Citrus", value=config_finca(cod_finca)["finca"]["nombre"][0].upper(),
+                              key="cit_imp_finca")
+    up = st.file_uploader("INFORME_TECNICO_CITRICOS (.xlsx)", type="xlsx", key="cit_imp_up")
+    if up and st.button("Importar histórico", key="cit_imp_btn"):
+        try:
+            with st.spinner("Importando…"):
+                st.success(importar_jp_citrus(con, up, nombre_jp, st.session_state["usuario"]))
+        except Exception as e:
+            st.error(f"No se pudo importar: {e}")
+
+
+# ======================================================================
 # Programa principal
 # ======================================================================
 if "usuario" not in st.session_state:
@@ -599,15 +824,18 @@ if "aviso" in st.session_state:
     st.success(st.session_state.pop("aviso"))
 # Qué ve cada rol
 PESTANAS = {
-    "ADMIN": ["Inicio", "Captura de Campo", "Compras", "Nómina y Alimentación", "Costos", "Personal", "Administración"],
-    "ASESOR": ["Inicio", "Captura de Campo", "Compras", "Nómina y Alimentación", "Costos", "Personal"],
-    "SUPERVISOR": ["Captura de Campo", "Compras"],
-    "DUENO": ["Inicio", "Costos"],
+    "ADMIN": ["Inicio", "Captura de Campo", "Monitoreo Cítricos", "Compras", "Nómina y Alimentación", "Costos",
+              "Personal", "Administración"],
+    "ASESOR": ["Inicio", "Captura de Campo", "Monitoreo Cítricos", "Compras", "Nómina y Alimentación", "Costos", "Personal"],
+    "SUPERVISOR": ["Captura de Campo", "Monitoreo Cítricos", "Compras"],
+    "DUENO": ["Inicio", "Monitoreo Cítricos", "Costos"],
 }
-PANTALLAS = {"Inicio": pantalla_inicio, "Captura de Campo": pantalla_captura, "Compras": pantalla_compras,
+PANTALLAS = {"Monitoreo Cítricos": pantalla_citricos, "Inicio": pantalla_inicio, "Captura de Campo": pantalla_captura, "Compras": pantalla_compras,
              "Nómina y Alimentación": pantalla_nomina, "Costos": pantalla_costos,
              "Personal": pantalla_personal, "Administración": pantalla_admin}
 nombres = PESTANAS.get(rol, ["Inicio"])
+if lotes_citricos(cod_finca).empty:   # la pestaña de cítricos solo aparece en fincas con lotes de cítricos
+    nombres = [n for n in nombres if n != "Monitoreo Cítricos"]
 for nombre, pestana in zip(nombres, st.tabs(nombres)):
     with pestana:
         PANTALLAS[nombre](cod_finca)

@@ -1,4 +1,4 @@
-# AGRAMORI — versión 0.2
+# AGRAMORI — versión 0.3
 
 App multifinca: una sola app, una base de datos por finca, el mismo catálogo de actividades para todas.
 
@@ -7,6 +7,7 @@ App multifinca: una sola app, una base de datos por finca, el mismo catálogo de
 |---|---|---|
 | Inicio | Admin, Asesor, Dueño | Resumen de la finca y sus ubicaciones |
 | Captura de Campo | Admin, Asesor, Supervisor | Fecha + persona, varias actividades, guardar el día. CECO y rubro salen solos |
+| Monitoreo Cítricos | Todos (en fincas con lotes de cítricos) | Lo que era JP_Citrus: visita árbol por árbol, índices de ácaros, semáforos de Diaphorina, áfidos, trips y antracnosis; tablero por lote; parámetros por finca y lote; importar histórico de JP_Citrus |
 | Compras | Admin, Asesor, Supervisor | Compras de insumos y existencias (compras − consumos de campo) |
 | Nómina y Alimentación | Admin, Asesor | Nómina del mes por persona; mercado y comidas del mes |
 | Costos | Admin, Asesor, Dueño | Costo del mes por CECO → Rubro → Ubicación → Actividad, gráficos, costo por planta, CSV |
