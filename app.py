@@ -197,39 +197,42 @@ def pantalla_login():
     if leer_sql(con_control(), "SELECT COUNT(*) AS n FROM usuarios")["n"][0] == 0:
         pantalla_primer_admin()
         return
-    st.markdown("""<style>
-      .block-container {max-width: 1250px; padding-top: 3.2rem}
-      [data-testid="stForm"] {border: 0; padding: 0}
-      .st-key-login_caja {background:#fff; border:1px solid #E3E8EF; border-radius:16px; padding:2rem 2rem 1.6rem;
-                          box-shadow:0 10px 30px rgba(18,38,63,.10)}
-      .st-key-login_caja [data-testid="stFormSubmitButton"] button {width:100%; background:#1F3A5F; color:#fff; border:0;
-                          min-height:2.6rem; font-weight:700; letter-spacing:.04em}
-      .st-key-login_caja [data-testid="stFormSubmitButton"] button:hover {background:#2C5282; color:#fff}
-    </style>""", unsafe_allow_html=True)
     foto = foto_ingreso()
-    izq, der = st.columns([1.45, 1], gap="large", vertical_alignment="center")
+    st.markdown(f"""<style>
+      [data-testid="stApp"] {{background: linear-gradient(90deg, rgba(10,22,40,.55) 0%, rgba(10,22,40,.15) 45%,
+                              rgba(10,22,40,.35) 100%), url(data:image/jpeg;base64,{foto}) center 40%/cover fixed}}
+      [data-testid="stHeader"] {{background: transparent}}
+      .block-container {{max-width: 1250px; padding-top: 14vh}}
+      [data-testid="stForm"] {{border: 0; padding: 0}}
+      .st-key-login_caja {{background: rgba(255,255,255,.16); backdrop-filter: blur(14px) saturate(140%);
+                          -webkit-backdrop-filter: blur(14px) saturate(140%); border: 1px solid rgba(255,255,255,.38);
+                          border-radius: 18px; padding: 2rem 2rem 1.5rem; box-shadow: 0 12px 40px rgba(0,0,0,.25)}}
+      .st-key-login_caja [data-testid="stWidgetLabel"] p {{color: #fff !important; font-weight: 600}}
+      .st-key-login_caja div[data-baseweb="input"], .st-key-login_caja div[data-baseweb="base-input"] {{
+                          background: rgba(255,255,255,.82) !important; border-radius: 10px}}
+      .st-key-login_caja [data-testid="stFormSubmitButton"] button {{background: #1F3A5F; color: #fff; border: 0;
+                          min-height: 2.6rem; font-weight: 700; letter-spacing: .06em}}
+      .st-key-login_caja [data-testid="stFormSubmitButton"] button:hover {{background: #C8941B; color: #fff}}
+    </style>""", unsafe_allow_html=True)
+    izq, der = st.columns([1.5, 1], gap="large", vertical_alignment="bottom")
     izq.markdown(
-        f"<div style='height:560px;border-radius:18px;overflow:hidden;position:relative;"
-        f"background:url(data:image/jpeg;base64,{foto}) center 40%/cover;box-shadow:0 10px 30px rgba(0,0,0,.18)'>"
-        f"<div style='position:absolute;inset:auto 0 0 0;padding:2.2rem 2rem 1.6rem;"
-        f"background:linear-gradient(0deg,rgba(14,30,52,.92) 0%,rgba(14,30,52,.55) 60%,rgba(14,30,52,0) 100%)'>"
-        f"<div style='color:#E8C766;font-size:.7rem;letter-spacing:.28em;font-weight:700'>GESTIÓN DE FINCAS</div>"
-        f"<div style='color:#fff;font-size:1.7rem;font-weight:800;line-height:1.2;margin:.3rem 0 .35rem'>"
-        f"Cada labor, cada lote, cada peso<br>en un solo lugar.</div>"
-        f"<div style='color:#DCE6F2;font-size:.85rem'>Labores · Costos · Inventario · Monitoreo de plagas · Mapas</div>"
-        f"</div><div style='position:absolute;left:0;right:0;bottom:0;height:4px;"
-        f"background:linear-gradient(90deg,#C8941B,#E8C766,#C8941B)'></div></div>",
+        "<div style='padding:0 0 1.2rem .4rem;text-shadow:0 2px 10px rgba(0,0,0,.55)'>"
+        "<div style='color:#E8C766;font-size:.75rem;letter-spacing:.3em;font-weight:700'>GESTIÓN DE FINCAS</div>"
+        "<div style='color:#fff;font-size:2.3rem;font-weight:800;line-height:1.15;margin:.35rem 0 .5rem'>"
+        "Cada labor, cada lote,<br>cada peso en un solo lugar.</div>"
+        "<div style='color:#EEF3F9;font-size:.95rem'>Labores · Costos · Inventario · Monitoreo de plagas · Mapas</div></div>",
         unsafe_allow_html=True)
     with der.container(key="login_caja"):
-        st.markdown("<div style='font-size:2rem;font-weight:800;color:#1F3A5F;line-height:1.1'>🌱 AGRAMORI</div>"
-                    "<div style='color:#6B7685;font-size:.88rem;margin:.25rem 0 1.3rem'>Ingresa con tu usuario y clave</div>",
+        st.markdown("<div style='font-size:2rem;font-weight:800;color:#fff;line-height:1.1;"
+                    "text-shadow:0 2px 8px rgba(0,0,0,.35)'>🌱 AGRAMORI</div>"
+                    "<div style='color:#EEF3F9;font-size:.88rem;margin:.25rem 0 1.2rem'>Ingresa con tu usuario y clave</div>",
                     unsafe_allow_html=True)
         with st.form("login"):
             usuario = st.text_input("Usuario", placeholder="tu usuario").strip().lower()
             clave = st.text_input("Clave", type="password", placeholder="••••••")
             entrar = st.form_submit_button("ENTRAR", width="stretch")
         aviso_login = st.empty()
-        st.markdown("<div style='color:#9AA4B2;font-size:.72rem;margin-top:1rem;text-align:center'>"
+        st.markdown("<div style='color:#E3E9F1;font-size:.72rem;margin-top:.8rem;text-align:center'>"
                     "Cada finca ve solo su información · ¿Olvidaste la clave? Pídela a tu administrador</div>",
                     unsafe_allow_html=True)
     if entrar:
@@ -1076,7 +1079,7 @@ def cit_importar(con, cod_finca, lotes):
 # Pantalla: Mapa (lotes y recorridos GPS)
 # ======================================================================
 SATELITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-ESCALA = [(0.0, "#FFF6DD"), (0.5, "#E0A63A"), (1.0, "#8A4B08")]
+ESCALA = [(0.0, "#F2C14E"), (0.5, "#BE7629"), (1.0, "#8A2B08")]
 
 
 def _figura_mapa(pol, satelite, alto=560):
@@ -1094,24 +1097,28 @@ def _figura_mapa(pol, satelite, alto=560):
 
 def _color_valor(v, vmin, vmax):
     if v is None or pd.isna(v):
-        return "#BDBDBD"
+        return "#90A4AE"
     f = 0.0 if vmax <= vmin else (v - vmin) / (vmax - vmin)
-    # verde claro → verde oscuro
-    a, b = (232, 245, 233), (27, 94, 32)
+    # amarillo dorado → café rojizo (se ve bien como línea sobre blanco y sobre satélite)
+    a, b = (242, 193, 78), (138, 43, 8)
     return "#%02X%02X%02X" % tuple(int(a[k] + (b[k] - a[k]) * f) for k in range(3))
 
 
 def _dibujar_lotes(fig, pol, colores, textos):
+    """Dibuja solo los linderos de cada lote (sin relleno); el color de la línea muestra el dato escogido."""
     import plotly.graph_objects as go
+    sat = bool(fig.layout.map.layers)          # con fondo satelital: linderos sin dato y nombres en blanco
     for (lote, parte), g in pol.groupby(["ubicacion", "parte"]):
         g = g.sort_values("orden")
-        c = colores.get(lote, "#BDBDBD")
-        fig.add_trace(go.Scattermap(lon=g["lon"], lat=g["lat"], fill="toself", mode="lines", fillcolor=c + "B3",
-                                    line=dict(color="#263238", width=1.5), name=lote, showlegend=False,
-                                    text=textos.get(lote, lote), hoverinfo="text"))
+        c = colores.get(lote, "#455A64")
+        if sat and c == "#455A64":
+            c = "#FFFFFF"
+        fig.add_trace(go.Scattermap(lon=g["lon"], lat=g["lat"], fill="toself", mode="lines",
+                                    fillcolor="rgba(0,0,0,0)", line=dict(color=c, width=3), name=lote,
+                                    showlegend=False, text=textos.get(lote, lote), hoverinfo="text"))
     cen = pol.groupby("ubicacion")[["lon", "lat"]].mean().reset_index()
     fig.add_trace(go.Scattermap(lon=cen["lon"], lat=cen["lat"], mode="text", text=cen["ubicacion"],
-                                textfont=dict(size=12, color="#111"), hoverinfo="skip", showlegend=False))
+                                textfont=dict(size=13 if sat else 12, color="#FFFFFF" if sat else "#1C2430"), hoverinfo="skip", showlegend=False))
 
 
 def pantalla_mapa(cod_finca):
@@ -1160,15 +1167,15 @@ def mapa_lotes(con, cod_finca):
             h = reg[reg["cod"] == cod].groupby("ubicacion")["horas"].sum()
             valores = {l: float(h.get(l, 0)) for l in lotes}
             vmax = max(valores.values()) if valores else 0
-            colores = {l: (_color_valor(v, 0, vmax) if v > 0 else "#EEEEEE") for l, v in valores.items()}
-            leyenda = "Verde más oscuro = más horas en el periodo. Gris = no se hizo la labor."
+            colores = {l: (_color_valor(v, 0, vmax) if v > 0 else "#455A64") for l, v in valores.items()}
+            leyenda = "Lindero más rojizo = más horas en el periodo. Gris oscuro = no se hizo la labor."
             textos = {l: f"{l}<br>{etiq[cod]}: {v:.1f} h" for l, v in valores.items()}
         else:
             ult = leer_sql(con, "SELECT ubicacion, MAX(fecha) AS f FROM registros WHERE cod = ? GROUP BY ubicacion", (cod,))
             dias = {r.ubicacion: (hoy - pd.to_datetime(r.f).date()).days for r in ult.itertuples()}
             colores = {l: ("#2E7D32" if dias.get(l, 999) <= 15 else "#F9A825" if dias.get(l, 999) <= 30 else "#C62828")
                        for l in lotes}
-            leyenda = "Verde: hecha hace 15 días o menos · Amarillo: 16 a 30 días · Rojo: más de 30 días o nunca."
+            leyenda = "Color del lindero — Verde: hecha hace 15 días o menos · Amarillo: 16 a 30 días · Rojo: más de 30 días o nunca."
             textos = {l: f"{l}<br>{etiq[cod]}: " + (f"hace {dias[l]} días" if l in dias else "nunca") for l in lotes}
     elif ver == "Costo del mes":
         df = calcular_costos_mes(con, desde.year, desde.month)
@@ -1176,8 +1183,8 @@ def mapa_lotes(con, cod_finca):
         ub = config_finca(cod_finca)["ubicaciones"].set_index("ubicacion")
         valores = {l: float(cst.get(l, 0)) for l in lotes}
         vmax = max(valores.values()) if valores else 0
-        colores = {l: (_color_valor(v, 0, vmax) if v > 0 else "#EEEEEE") for l, v in valores.items()}
-        leyenda = f"Costo de {MESES[desde.month - 1]} {desde.year} (mes de la fecha «Desde»). Más oscuro = más costo."
+        colores = {l: (_color_valor(v, 0, vmax) if v > 0 else "#455A64") for l, v in valores.items()}
+        leyenda = f"Costo de {MESES[desde.month - 1]} {desde.year} (mes de la fecha «Desde»). Lindero amarillo = poco costo, café rojizo = más costo; gris oscuro = sin costo."
         textos = {}
         for l, v in valores.items():
             pl = pd.to_numeric(ub["n_plantas"].get(l), errors="coerce") if l in ub.index else None
@@ -1185,8 +1192,8 @@ def mapa_lotes(con, cod_finca):
     else:
         res = resumen_visitas(con, None, hasta.isoformat())
         ult = res.sort_values("fecha").groupby("ubicacion").tail(1).set_index("ubicacion") if not res.empty else pd.DataFrame()
-        colores = {l: COLOR_SEM.get(ult["sem_acaros"].get(l), "#BDBDBD") if not ult.empty else "#BDBDBD" for l in lotes}
-        leyenda = "Semáforo de ácaros de la última visita de monitoreo. Gris = sin visitas."
+        colores = {l: COLOR_SEM.get(ult["sem_acaros"].get(l), "#455A64") if not ult.empty else "#455A64" for l in lotes}
+        leyenda = "Semáforo de ácaros de la última visita de monitoreo (color del lindero). Gris oscuro = sin visitas."
         textos = {l: (f"{l}<br>Última visita {ult.loc[l, 'fecha']}<br>Umbral {ult.loc[l, 'umbral']:.2f} ({ult.loc[l, 'sem_acaros']})"
                       if not ult.empty and l in ult.index else f"{l}<br>sin visitas") for l in lotes}
 
@@ -1240,7 +1247,7 @@ def mapa_recorridos(con, cod_finca):
         fig = _figura_mapa(base, satelite)
     else:
         fig = _figura_mapa(pol, satelite)
-        _dibujar_lotes(fig, pol, {l: "#F3E3B8" for l in pol["ubicacion"].unique()}, {})
+        _dibujar_lotes(fig, pol, {l: "#455A64" for l in pol["ubicacion"].unique()}, {})
     paleta = ["#1565C0", "#C62828", "#6A1B9A", "#EF6C00", "#00838F", "#AD1457", "#283593", "#558B2F"]
     color_disp = {d: paleta[i % len(paleta)] for i, d in enumerate(sorted(rec["dispositivo"].unique()))}
     vistos = set()
