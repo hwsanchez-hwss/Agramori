@@ -905,15 +905,16 @@ def pantalla_citricos(cod_finca):
         st.info("Esta finca no tiene lotes de cítricos. En la plantilla, pon CÍTRICOS, NARANJA o LIMÓN en la columna CULTIVO.")
         return
     rol = st.session_state["rol"]
-    nombres = ["Tablero"]
+    nombres = []
     if rol in ("ADMIN", "ASESOR", "SUPERVISOR"):
-        nombres.append("Nueva visita")
+        nombres.append("📝 Formulario de monitoreo")   # primero: es lo que más se usa
+    nombres.append("📊 Tablero")
     if rol in ("ADMIN", "ASESOR"):
         nombres += ["Parámetros", "Visitas guardadas"]
     if rol == "ADMIN":
         nombres.append("Importar histórico")
     sub = st.tabs(nombres)
-    pantallas = {"Tablero": cit_tablero, "Nueva visita": cit_nueva_visita, "Parámetros": cit_parametros,
+    pantallas = {"📊 Tablero": cit_tablero, "📝 Formulario de monitoreo": cit_nueva_visita, "Parámetros": cit_parametros,
                  "Visitas guardadas": cit_visitas_guardadas, "Importar histórico": cit_importar}
     for n, t in zip(nombres, sub):
         with t:
@@ -994,8 +995,11 @@ def cit_tablero(con, cod_finca, lotes):
 
 def cit_nueva_visita(con, cod_finca, lotes):
     v = st.session_state.get("v_cit", 0)
+    st.markdown("<div class='cap-titulo' style='font-size:.78rem;font-weight:700;letter-spacing:.06em;color:#1F3A5F;"
+                "text-transform:uppercase'>Formulario de monitoreo de plagas · una fila por árbol muestreado</div>",
+                unsafe_allow_html=True)
     c1, c2, c3, c4 = st.columns(4)
-    lote = c1.selectbox("Lote", lotes["ubicacion"].tolist(), index=None, key=f"cit_lote_{v}")
+    lote = c1.selectbox("Lote", lotes["ubicacion"].tolist(), index=0, key=f"cit_lote_{v}")
     fecha = c2.date_input("Fecha", value=date.today(), format="DD/MM/YYYY", key=f"cit_fecha_{v}")
     if not lote:
         st.caption("Escoge el lote para empezar.")
