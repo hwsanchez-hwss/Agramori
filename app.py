@@ -1087,7 +1087,7 @@ def _figura_mapa(pol, satelite, alto=560):
     fig = go.Figure()
     lon0, lat0 = pol["lon"].mean(), pol["lat"].mean()
     ext = max(pol["lon"].max() - pol["lon"].min(), pol["lat"].max() - pol["lat"].min(), 1e-4)
-    zoom = max(min(15.8 - math.log2(ext / 0.004), 18), 10)
+    zoom = max(min(16.4 - math.log2(ext / 0.004), 18.5), 10)
     capas = [dict(below="traces", sourcetype="raster", source=[SATELITE])] if satelite else []
     fig.update_layout(map=dict(style="white-bg", center=dict(lon=lon0, lat=lat0), zoom=zoom, layers=capas),
                       height=alto, margin=dict(l=0, r=0, t=0, b=0), legend=dict(orientation="h", y=0.01, x=0.01,
@@ -1104,7 +1104,7 @@ def _color_valor(v, vmin, vmax):
     return "#%02X%02X%02X" % tuple(int(a[k] + (b[k] - a[k]) * f) for k in range(3))
 
 
-def _dibujar_lotes(fig, pol, colores, textos):
+def _dibujar_lotes(fig, pol, colores, textos, etiquetas=None):
     """Dibuja solo los linderos de cada lote (sin relleno); el color de la línea muestra el dato escogido."""
     import plotly.graph_objects as go
     sat = bool(fig.layout.map.layers)          # con fondo satelital: linderos sin dato y nombres en blanco
@@ -1117,7 +1117,9 @@ def _dibujar_lotes(fig, pol, colores, textos):
                                     fillcolor="rgba(0,0,0,0)", line=dict(color=c, width=3), name=lote,
                                     showlegend=False, text=textos.get(lote, lote), hoverinfo="text"))
     cen = pol.groupby("ubicacion")[["lon", "lat"]].mean().reset_index()
-    fig.add_trace(go.Scattermap(lon=cen["lon"], lat=cen["lat"], mode="text", text=cen["ubicacion"],
+    etiquetas = etiquetas or {}
+    fig.add_trace(go.Scattermap(lon=cen["lon"], lat=cen["lat"], mode="text",
+                                text=[etiquetas.get(u, u) for u in cen["ubicacion"]],
                                 textfont=dict(size=13 if sat else 12, color="#FFFFFF" if sat else "#1C2430"), hoverinfo="skip", showlegend=False))
 
 
@@ -1136,6 +1138,91 @@ def pantalla_mapa(cod_finca):
             pant[n](con, cod_finca)
 
 
+PALETA_LOTES = ["#1F77B4", "#E67E22", "#8E44AD", "#C0392B", "#16A085", "#D4AC0D", "#2C3E50", "#E84393", "#6D4C41",
+                "#0097A7", "#7F8C8D", "#F39C12"]
+
+
+def _num(x):
+    v = pd.to_numeric(x, errors="coerce")
+    return None if v is None or pd.isna(v) else float(v)
+
+
+def _co(v, dec=1):
+    """Número con formato colombiano: 1.234,5"""
+    return f"{v:,.{dec}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def fichas_lotes(con, cod_finca, pol, lotes, desde, hasta, reg):
+    """Características de cada lote: cultivo, área, plantas, densidad, horas y costo del periodo, última labor, ácaros."""
+    ub = config_finca(cod_finca)["ubicaciones"].set_index("ubicacion")
+    costos = calcular_costos_mes(con, desde.year, desde.month)
+    cst = costos.groupby("ubicacion")["total"].sum() if not costos.empty else pd.Series(dtype=float)
+    ult = leer_sql(con, """SELECT r.ubicacion, r.fecha, r.cod, r.actividad FROM registros r
+                           JOIN (SELECT ubicacion, MAX(fecha) AS f FROM registros GROUP BY ubicacion) m
+                             ON m.ubicacion = r.ubicacion AND m.f = r.fecha""")
+    ult = ult.drop_duplicates("ubicacion").set_index("ubicacion") if not ult.empty else pd.DataFrame()
+    sem = pd.DataFrame()
+    try:
+        if not lotes_citricos(cod_finca).empty:
+            res = resumen_visitas(con, None, hasta.isoformat())
+            if not res.empty:
+                sem = res.sort_values("fecha").groupby("ubicacion").tail(1).set_index("ubicacion")
+    except Exception:
+        pass
+    horas = reg.groupby("ubicacion")["horas"].sum() if not reg.empty else pd.Series(dtype=float)
+    hoy = date.today()
+    fichas = {}
+    for l in lotes:
+        f = ub.loc[l] if l in ub.index else pd.Series(dtype=object)
+        ha = _num(f.get("area_ha"))
+        ha_mapa = area_ha(pol[pol["ubicacion"] == l]) if l in set(pol["ubicacion"]) else None
+        ha = ha if ha else ha_mapa
+        pl = _num(f.get("n_plantas"))
+        d = {"cultivo": str(f.get("cultivo") or "—").title(), "alias": str(f.get("alias") or ""),
+             "ha_txt": f"{_co(ha)} ha" if ha else "— ha", "plantas_txt": f"{_co(pl, 0)} plantas" if pl else "— plantas",
+             "densidad_txt": f"{_co(pl / ha, 0)} plantas/ha" if pl and ha else "",
+             "horas": float(horas.get(l, 0)), "costo": float(cst.get(l, 0)), "pl": pl}
+        if not ult.empty and l in ult.index:
+            u = ult.loc[l]
+            dias = (hoy - pd.to_datetime(u["fecha"]).date()).days
+            d["ultima"] = f"{int(u['cod'])}-{u['actividad']} · hace {dias} d"
+        else:
+            d["ultima"] = "Sin labores registradas"
+        if not sem.empty and l in sem.index:
+            d["acaros"] = (sem.loc[l, "sem_acaros"], sem.loc[l, "fecha"])
+        fichas[l] = d
+    return fichas
+
+
+def tarjetas_lotes(lotes, fichas, colores):
+    """Fichas de colores con las características de cada lote (como en AGROCACAY)."""
+    html = ["<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.6rem;margin:.2rem 0 .6rem'>"]
+    for l in lotes:
+        d, c = fichas[l], colores.get(l, "#455A64")
+        costo = pesos(d["costo"]) if d["costo"] else "—"
+        por_pl = f" · {pesos(d['costo'] / d['pl'])}/planta" if d["costo"] and d["pl"] else ""
+        acaros = ""
+        if "acaros" in d:
+            s_, fch = d["acaros"]
+            acaros = (f"<div style='margin-top:.35rem'><span style='background:{COLOR_SEM.get(s_, '#9E9E9E')};color:#fff;"
+                      f"border-radius:6px;padding:.05rem .45rem;font-size:.7rem;font-weight:700'>ÁCAROS {s_}</span>"
+                      f"<span style='font-size:.7rem;color:#6B7685'> visita {fch}</span></div>")
+        html.append(
+            f"<div style='border:1px solid #E3E8EF;border-radius:12px;overflow:hidden;background:#fff;"
+            f"box-shadow:0 2px 8px rgba(18,38,63,.06)'>"
+            f"<div style='background:{c};color:#fff;padding:.4rem .7rem;display:flex;justify-content:space-between;align-items:center'>"
+            f"<b style='font-size:.95rem'>{l}</b><span style='font-size:.72rem;opacity:.9'>{d['cultivo']}"
+            f"{' · ' + d['alias'] if d['alias'] else ''}</span></div>"
+            f"<div style='padding:.5rem .7rem;font-size:.8rem;line-height:1.55;color:#1C2430'>"
+            f"<div style='display:flex;justify-content:space-between'><span>📐 {d['ha_txt']}</span><span>🌳 {d['plantas_txt']}</span></div>"
+            f"<div style='color:#6B7685'>{d['densidad_txt']}</div>"
+            f"<div>⏱️ <b>{_co(d['horas'])} h</b> en el periodo</div>"
+            f"<div>💲 Costo del mes: <b>{costo}</b><span style='color:#6B7685'>{por_pl}</span></div>"
+            f"<div style='color:#6B7685;font-size:.74rem'>Última labor: {d['ultima']}</div>{acaros}</div></div>")
+    html.append("</div>")
+    st.markdown("".join(html), unsafe_allow_html=True)
+
+
 def mapa_lotes(con, cod_finca):
     pol = cargar_poligonos(con)
     if pol.empty:
@@ -1143,10 +1230,10 @@ def mapa_lotes(con, cod_finca):
         return
     cat = catalogo()
     c1, c2, c3, c4 = st.columns([1.3, 1, 1, 1.4])
-    opciones = ["Costo del mes", "Horas de una labor", "Días desde una labor"]
+    opciones = ["Características del lote", "Costo del mes", "Horas de una labor", "Días desde una labor"]
     if not lotes_citricos(cod_finca).empty:
         opciones.append("Semáforo ácaros (cítricos)")
-    ver = c1.selectbox("Colorear lotes por", opciones, key="mapa_ver")
+    ver = c1.selectbox("Ver en el mapa", opciones, key="mapa_ver")
     hoy = date.today()
     desde = c2.date_input("Desde", value=hoy.replace(day=1), format="DD/MM/YYYY", key="mapa_desde")
     hasta = c3.date_input("Hasta", value=hoy, format="DD/MM/YYYY", key="mapa_hasta")
@@ -1156,9 +1243,16 @@ def mapa_lotes(con, cod_finca):
                                   r.objetivo, p.nombre AS persona
                            FROM registros r LEFT JOIN personal p ON p.persona_id = r.persona_id
                            WHERE r.fecha >= ? AND r.fecha <= ?""", (desde.isoformat(), hasta.isoformat()))
-    colores, valores, leyenda = {}, {}, ""
+    colores, valores, leyenda, etiquetas = {}, {}, "", {}
     lotes = sorted(pol["ubicacion"].unique())
-    if ver in ("Horas de una labor", "Días desde una labor"):
+    fichas = fichas_lotes(con, cod_finca, pol, lotes, desde, hasta, reg)
+    if ver == "Características del lote":
+        colores = {l: PALETA_LOTES[i % len(PALETA_LOTES)] for i, l in enumerate(lotes)}
+        etiquetas = {l: f"{l}<br>{fichas[l]['ha_txt']} · {fichas[l]['plantas_txt']}" for l in lotes}
+        textos = {l: f"<b>{l}</b><br>{fichas[l]['cultivo']}<br>{fichas[l]['ha_txt']} · {fichas[l]['plantas_txt']}"
+                     f"<br>{fichas[l]['densidad_txt']}" for l in lotes}
+        leyenda = "Cada lote con su color; debajo del mapa está la ficha de cada uno."
+    elif ver in ("Horas de una labor", "Días desde una labor"):
         acts = cat["actividades"].sort_values("cod")
         etiq = {int(r.cod): f"{int(r.cod)}-{r.actividad}" for r in acts.itertuples()}
         cod = st.selectbox("Labor", list(etiq), format_func=etiq.get, key="mapa_labor",
@@ -1198,9 +1292,11 @@ def mapa_lotes(con, cod_finca):
                       if not ult.empty and l in ult.index else f"{l}<br>sin visitas") for l in lotes}
 
     fig = _figura_mapa(pol, satelite)
-    _dibujar_lotes(fig, pol, colores, textos)
+    _dibujar_lotes(fig, pol, colores, textos, etiquetas)
     st.plotly_chart(fig, width="stretch", config={"scrollZoom": True})
     st.caption(leyenda + "  Pasa el cursor (o toca en el celular) sobre un lote para ver su dato.")
+    tarjetas_lotes(lotes, fichas, colores if ver == "Características del lote"
+                   else {l: PALETA_LOTES[i % len(PALETA_LOTES)] for i, l in enumerate(lotes)})
 
     st.markdown("##### Actividades de un lote")
     lote = st.selectbox("Lote", lotes, index=None, placeholder="Escoge un lote", key="mapa_lote_det")
@@ -1353,18 +1449,42 @@ if "usuario" not in st.session_state:
 
 rol = st.session_state["rol"]
 fincas = fincas_del_usuario()
-with st.sidebar:
-    st.markdown(f"<div style='color:{VERDE};font-size:1.45rem;font-weight:800;line-height:1.2'>🌱 AGRAMORI</div>"
-                f"<div style='color:#6B7685;font-size:.75rem;margin:.1rem 0 .3rem'>{st.session_state['nombre']} · {rol}</div>",
-                unsafe_allow_html=True)
-    if fincas.empty and rol != "ADMIN":
-        st.warning("No tienes fincas asignadas.")
-        st.stop()
-    etiquetas = {r.cod_finca: f"{r.cod_finca} · {r.nombre}" for r in fincas.itertuples()}
-    cod_finca = st.selectbox("Finca", list(etiquetas), format_func=etiquetas.get) if etiquetas else None
+# Sin barra lateral: usuario, finca y Salir van en un recuadro pequeño a la derecha, debajo del cabezote
+st.markdown("""<style>
+  [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] {display:none}
+  .st-key-caja_usuario {background:#F2F5F9; border:1px solid #DDE4EE; border-radius:12px; padding:.35rem .6rem}
+  .st-key-caja_usuario [data-testid="stHorizontalBlock"] {align-items:center; gap:.5rem}
+  .st-key-caja_usuario .stButton button {min-height:1.9rem; padding:.1rem .7rem}
+  .st-key-caja_usuario div[data-baseweb="select"] > div {min-height:1.9rem}
+</style>""", unsafe_allow_html=True)
+if fincas.empty and rol != "ADMIN":
+    st.warning("No tienes fincas asignadas.")
     if st.button("Salir"):
         st.session_state.clear()
         st.rerun()
+    st.stop()
+etiquetas = {r.cod_finca: f"{r.cod_finca} · {r.nombre}" for r in fincas.itertuples()}
+if etiquetas and st.session_state.get("finca_sel") not in etiquetas:
+    st.session_state["finca_sel"] = list(etiquetas)[0]
+cod_finca = st.session_state.get("finca_sel") if etiquetas else None
+
+if cod_finca is not None and cod_finca in st.secrets.get("fincas", {}):
+    cabezote(cod_finca, fincas.set_index("cod_finca").loc[cod_finca, "nombre"])
+
+izq, der = st.columns([1.7, 1.3], vertical_alignment="center")
+with der.container(key="caja_usuario"):
+    u1, u2, u3 = st.columns([1.25, 1.6, .55], vertical_alignment="center")
+    u1.markdown(f"<div style='line-height:1.15'><div style='font-size:.8rem;font-weight:700;color:{VERDE}'>"
+                f"👤 {st.session_state['nombre'].title()}</div>"
+                f"<div style='font-size:.68rem;color:#6B7685;letter-spacing:.08em'>{rol}</div></div>",
+                unsafe_allow_html=True)
+    if etiquetas:
+        u2.selectbox("Finca", list(etiquetas), format_func=etiquetas.get, key="finca_sel", label_visibility="collapsed")
+    if u3.button("Salir", key="btn_salir", width="stretch"):
+        st.session_state.clear()
+        st.rerun()
+if "aviso" in st.session_state:
+    izq.success(st.session_state.pop("aviso"))
 
 # Aún no hay fincas cargadas: el administrador empieza por Administración
 if cod_finca is None:
@@ -1376,9 +1496,6 @@ if cod_finca not in st.secrets.get("fincas", {}):
     st.error(f"La finca {cod_finca} no tiene su base configurada en los Secrets.")
     st.stop()
 
-cabezote(cod_finca, fincas.set_index("cod_finca").loc[cod_finca, "nombre"])
-if "aviso" in st.session_state:
-    st.success(st.session_state.pop("aviso"))
 # Qué ve cada rol
 PESTANAS = {
     "ADMIN": ["Captura de Campo", "Monitoreo Cítricos", "Mapa", "Compras", "Nómina y Alimentación", "Costos",
