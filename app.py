@@ -661,6 +661,24 @@ def pantalla_compras(cod_finca):
     cat = catalogo()
     productos = leer_sql(con, "SELECT producto, unidad FROM productos ORDER BY producto")
     v = st.session_state.get("v_compra", 0)
+    with st.expander("➕ Agregar insumo a la lista (sin compra) — para que salga en Captura de Campo"):
+        with st.form("nuevo_insumo", clear_on_submit=True):
+            i1, i2, i3, i4 = st.columns([2, 1, 1.2, 1])
+            nom_i = i1.text_input("Insumo (ej. ACPM, GLIFOSATO, UREA)")
+            uni_i = i2.selectbox("Unidad", ["GAL", "L", "ML", "KG", "G", "BULTO", "UNIDAD", "CC"])
+            tipo_i = i3.selectbox("Tipo", ["COMBUSTIBLE", "FERTILIZANTE", "AGROQUÍMICO", "ENMIENDA", "HERRAMIENTA", "OTRO"])
+            min_i = i4.number_input("Stock mínimo", min_value=0.0, step=1.0)
+            if st.form_submit_button("Agregar insumo"):
+                nom_i = " ".join(nom_i.split()).upper()
+                if not nom_i:
+                    st.error("Falta el nombre del insumo.")
+                elif nom_i in set(productos["producto"]):
+                    st.error(f"{nom_i} ya está en la lista.")
+                else:
+                    ejecutar(con, "INSERT INTO productos (producto, unidad, tipo, stock_minimo) VALUES (?,?,?,?)",
+                             (nom_i, uni_i, tipo_i, min_i))
+                    st.session_state["aviso"] = f"✅ Insumo {nom_i} agregado. Ya sale en Captura de Campo."
+                    st.rerun()
     st.markdown("##### Registrar compra")
     nuevo = st.checkbox("Es un producto nuevo (no está en la lista)", key=f"nuevo_prod_{v}")
     c1, c2, c3 = st.columns([2, 1, 1])
@@ -1092,12 +1110,12 @@ SATELITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/M
 ESCALA = [(0.0, "#F2C14E"), (0.5, "#BE7629"), (1.0, "#8A2B08")]
 
 
-def _figura_mapa(pol, satelite, alto=560):
+def _figura_mapa(pol, satelite, alto=520):
     import plotly.graph_objects as go
     fig = go.Figure()
     lon0, lat0 = pol["lon"].mean(), pol["lat"].mean()
     ext = max(pol["lon"].max() - pol["lon"].min(), pol["lat"].max() - pol["lat"].min(), 1e-4)
-    zoom = max(min(16.4 - math.log2(ext / 0.004), 18.5), 10)
+    zoom = max(min(15.9 - math.log2(ext / 0.004), 18.5), 10)
     capas = [dict(below="traces", sourcetype="raster", source=[SATELITE])] if satelite else []
     fig.update_layout(map=dict(style="white-bg", center=dict(lon=lon0, lat=lat0), zoom=zoom, layers=capas),
                       height=alto, margin=dict(l=0, r=0, t=0, b=0), legend=dict(orientation="h", y=0.01, x=0.01,
@@ -1204,9 +1222,10 @@ def fichas_lotes(con, cod_finca, pol, lotes, desde, hasta, reg):
     return fichas
 
 
-def tarjetas_lotes(lotes, fichas, colores):
+def tarjetas_lotes(lotes, fichas, colores, una_columna=False):
     """Fichas de colores con las características de cada lote (como en AGROCACAY)."""
-    html = ["<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.6rem;margin:.2rem 0 .6rem'>"]
+    cols = "1fr" if una_columna else "repeat(auto-fill,minmax(230px,1fr))"
+    html = [f"<div style='display:grid;grid-template-columns:{cols};gap:.45rem;margin:0 0 .4rem'>"]
     for l in lotes:
         d, c = fichas[l], colores.get(l, "#455A64")
         costo = pesos(d["costo"]) if d["costo"] else "—"
@@ -1239,7 +1258,11 @@ def mapa_lotes(con, cod_finca):
         st.info("Esta finca todavía no tiene el mapa de sus lotes. Cárgalo en la pestaña «Cargar mapa de lotes» (KMZ o KML de Google Earth).")
         return
     cat = catalogo()
-    c1, c2, c3, c4 = st.columns([1.3, 1, 1, 1.4])
+    # Mapa a la izquierda; a la derecha los filtros y las fichas de los lotes: todo en un pantallazo
+    m_izq, m_der = st.columns([2.1, 1], gap="small")
+    c1 = m_der.container()
+    c2, c3 = m_der.columns(2)
+    c4 = m_der
     opciones = ["Características del lote", "Costo del mes", "Horas de una labor", "Días desde una labor"]
     if not lotes_citricos(cod_finca).empty:
         opciones.append("Semáforo ácaros (cítricos)")
@@ -1265,7 +1288,7 @@ def mapa_lotes(con, cod_finca):
     elif ver in ("Horas de una labor", "Días desde una labor"):
         acts = cat["actividades"].sort_values("cod")
         etiq = {int(r.cod): f"{int(r.cod)}-{r.actividad}" for r in acts.itertuples()}
-        cod = st.selectbox("Labor", list(etiq), format_func=etiq.get, key="mapa_labor",
+        cod = m_der.selectbox("Labor", list(etiq), format_func=etiq.get, key="mapa_labor",
                            index=list(etiq).index(41) if 41 in etiq else 0)
         if ver == "Horas de una labor":
             h = reg[reg["cod"] == cod].groupby("ubicacion")["horas"].sum()
@@ -1303,10 +1326,12 @@ def mapa_lotes(con, cod_finca):
 
     fig = _figura_mapa(pol, satelite)
     _dibujar_lotes(fig, pol, colores, textos, etiquetas)
-    st.plotly_chart(fig, width="stretch", config={"scrollZoom": True})
-    st.caption(leyenda + "  Pasa el cursor (o toca en el celular) sobre un lote para ver su dato.")
-    tarjetas_lotes(lotes, fichas, colores if ver == "Características del lote"
-                   else {l: PALETA_LOTES[i % len(PALETA_LOTES)] for i, l in enumerate(lotes)})
+    with m_izq:
+        st.plotly_chart(fig, width="stretch", config={"scrollZoom": True})
+        st.caption(leyenda + "  Pasa el cursor (o toca en el celular) sobre un lote para ver su dato.")
+    with m_der.container(height=330 if len(lotes) > 2 else "content", border=False):
+        tarjetas_lotes(lotes, fichas, colores if ver == "Características del lote"
+                       else {l: PALETA_LOTES[i % len(PALETA_LOTES)] for i, l in enumerate(lotes)}, una_columna=True)
 
     st.markdown("##### Actividades de un lote")
     lote = st.selectbox("Lote", lotes, index=None, placeholder="Escoge un lote", key="mapa_lote_det")
