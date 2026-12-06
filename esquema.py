@@ -110,6 +110,9 @@ TABLAS_FINCA = [
         producto     TEXT,            -- insumo consumido (si aplica)
         cant_producto REAL,
         unidad_producto TEXT,
+        producto_2   TEXT,            -- insumo que gastó el equipo 2 (ej. gasolina de la estacionaria)
+        cant_producto_2 REAL,
+        unidad_producto_2 TEXT,
         objetivo     TEXT,            -- plaga/enfermedad (aplicaciones y monitoreos)
         observacion  TEXT,
         origen       TEXT DEFAULT 'PC',   -- PC o CELULAR
@@ -153,8 +156,25 @@ TABLAS_FINCA = [
 ]
 
 
+# Columnas que se agregaron después de crear las primeras bases (tabla, columna, tipo).
+COLUMNAS_NUEVAS = [
+    ("registros", "producto_2", "TEXT"),
+    ("registros", "cant_producto_2", "REAL"),
+    ("registros", "unidad_producto_2", "TEXT"),
+]
+
+
 def crear_tablas(con, tablas):
-    """Crea las tablas que falten. Nunca borra datos."""
+    """Crea las tablas que falten y agrega las columnas nuevas. Nunca borra datos."""
     for ddl in tablas:
         con.execute(ddl)
     con.commit()
+    texto = " ".join(tablas)
+    for tabla, columna, tipo in COLUMNAS_NUEVAS:
+        if f"EXISTS {tabla} (" not in texto:
+            continue
+        try:
+            con.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}")
+            con.commit()
+        except Exception:
+            pass  # ya existía

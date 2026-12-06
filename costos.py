@@ -32,7 +32,7 @@ def calcular_costos_mes(con, anio, mes):
     anio, mes = int(anio), int(mes)
     ini, fin = rango_mes(anio, mes)
     reg = leer_sql(con, """SELECT registro_id, fecha, persona_id, cod, actividad, ubicacion, ceco, rubro,
-                                  horas, producto, cant_producto
+                                  horas, producto, cant_producto, producto_2, cant_producto_2
                            FROM registros WHERE fecha >= ? AND fecha < ?""", (ini, fin))
     columnas = ["ceco", "rubro", "ubicacion", "cod", "actividad", "horas",
                 "mano_obra", "alimentacion", "insumos", "total"]
@@ -68,15 +68,19 @@ def calcular_costos_mes(con, anio, mes):
 
     # --- Insumos (precio promedio de compras hasta la fecha del consumo)
     reg["insumos"] = 0.0
-    con_producto = reg["producto"].notna() & (reg["producto"].astype(str).str.strip() != "")
-    if con_producto.any():
-        compras = leer_sql(con, "SELECT fecha, producto, cantidad, valor_total FROM compras WHERE fecha < ?", (fin,))
+    compras = None
+    for col_p, col_c in (("producto", "cant_producto"), ("producto_2", "cant_producto_2")):  # equipo 1 y equipo 2
+        con_producto = reg[col_p].notna() & (reg[col_p].astype(str).str.strip() != "")
+        if not con_producto.any():
+            continue
+        if compras is None:
+            compras = leer_sql(con, "SELECT fecha, producto, cantidad, valor_total FROM compras WHERE fecha < ?", (fin,))
         for i, r in reg[con_producto].iterrows():
-            c = compras[(compras["producto"] == r["producto"]) & (compras["fecha"] <= r["fecha"])]
+            c = compras[(compras["producto"] == r[col_p]) & (compras["fecha"] <= r["fecha"])]
             cant = pd.to_numeric(c["cantidad"], errors="coerce").sum()
             if cant > 0:
                 precio = pd.to_numeric(c["valor_total"], errors="coerce").sum() / cant
-                reg.at[i, "insumos"] = precio * float(r["cant_producto"] or 0)
+                reg.at[i, "insumos"] += precio * float(r[col_c] or 0)
 
     reg["total"] = reg["mano_obra"] + reg["alimentacion"] + reg["insumos"]
     out = (reg.groupby(["ceco", "rubro", "ubicacion", "cod", "actividad"], as_index=False)

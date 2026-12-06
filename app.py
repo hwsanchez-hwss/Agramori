@@ -27,7 +27,7 @@ st.set_page_config(page_title="AGRAMORI", page_icon="🌱", layout="wide")
 VERDE, ROJO = "#1B5E20", "#C62828"
 # Cada vez que se agregan tablas nuevas se sube este número: así cada sesión abierta las crea
 # (antes, una sesión abierta antes de la actualización no creaba las tablas nuevas).
-VERSION_ESQUEMA = "0.6"
+VERSION_ESQUEMA = "0.7"
 st.markdown(
     f"""<style>
     /* Espacios: menos aire arriba y entre elementos, para que cada pantalla quepa en un pantallazo */
@@ -326,6 +326,17 @@ def pantalla_captura(cod_finca):
         else:
             b5.selectbox("Objetivo", ["—"], disabled=True, key=k("obj_no"))
         observacion = b6.text_input("Observación", key=k("obs"))
+        equipo2, producto2, u_prod2, cant_prod2 = "", "", "", 0.0
+        if st.toggle("Trabajó un segundo equipo en esta actividad (ej. tractor + estacionaria)", key=k("dos_eq")):
+            e1, e2, e3, e4 = st.columns([1, 1.3, 1.8, 3.3])
+            e1.markdown("<div class='cap-dato' style='margin-top:1.9rem'>Equipo 2</div>", unsafe_allow_html=True)
+            equipo2 = e2.selectbox("Equipo 2", [""] + [e for e in cfg["equipos"] if e != equipo], key=k("eq2"),
+                                   format_func=lambda x: x or "—")
+            producto2 = e3.selectbox("Producto que gastó el equipo 2", lista_p, key=k("prod2"),
+                                     format_func=lambda x: x or "—")
+            u_prod2 = productos.loc[productos["producto"] == producto2, "unidad"].iloc[0] if producto2 else ""
+            cant_prod2 = e4.number_input(f"Cant. {u_prod2}".strip(), min_value=0.0, step=0.1, key=k("cprod2"),
+                                         disabled=not producto2)
 
         horas = (datetime.combine(fecha, h_sal) - datetime.combine(fecha, h_ent)).total_seconds() / 3600
         d1, d2 = st.columns([3.2, 1])
@@ -344,6 +355,10 @@ def pantalla_captura(cod_finca):
                          f"({choque[0]['hora_entrada']}–{choque[0]['hora_salida']}).")
             elif producto and not cant_prod:
                 st.error("Escribe la cantidad del producto consumido.")
+            elif producto2 and not cant_prod2:
+                st.error("Escribe la cantidad del producto que gastó el equipo 2.")
+            elif producto2 and not equipo2:
+                st.error("Escoge cuál fue el equipo 2.")
             else:
                 bloques.append({
                     "cod": int(cod), "actividad": act["actividad"], "ubicacion": u_sel, "area": fila_u["area"],
@@ -352,6 +367,8 @@ def pantalla_captura(cod_finca):
                     "horas": round(horas, 2), "equipo_1": equipo or None, "cantidad": cantidad or None,
                     "unidad": act["unidad"], "producto": producto or None, "cant_producto": cant_prod or None,
                     "unidad_producto": u_prod or None, "objetivo": objetivo or None, "observacion": observacion,
+                    "equipo_2": equipo2 or None, "producto_2": producto2 or None, "cant_producto_2": cant_prod2 or None,
+                    "unidad_producto_2": u_prod2 or None,
                 })
                 bloques.sort(key=lambda b: b["hora_entrada"])
                 st.session_state["v_bloque"] = st.session_state.get("v_bloque", 0) + 1
@@ -368,8 +385,11 @@ def pantalla_captura(cod_finca):
             vista = pd.DataFrame(bloques)
             vista["Horario"] = vista["hora_entrada"] + "–" + vista["hora_salida"]
             vista["Actividad"] = vista["cod"].astype(str) + "-" + vista["actividad"]
-            vista["Producto"] = vista.apply(lambda r: f"{r['producto']} {r['cant_producto']:g} {r['unidad_producto'] or ''}"
-                                            if r["producto"] else "", axis=1)
+            def _prod(r, n=""):
+                p = r.get(f"producto{n}")
+                return f"{p} {r[f'cant_producto{n}']:g} {r[f'unidad_producto{n}'] or ''}".strip() if p else ""
+            vista["Producto"] = vista.apply(lambda r: " · ".join(x for x in (_prod(r), _prod(r, "_2")) if x), axis=1)
+            vista["equipo_1"] = vista.apply(lambda r: " + ".join(x for x in (r.get("equipo_1"), r.get("equipo_2")) if x), axis=1)
             vista["Quitar"] = False
             for c in ("cantidad", "equipo_1", "objetivo"):
                 vista[c] = vista[c].apply(lambda x: "" if x is None or (isinstance(x, float) and pd.isna(x)) else
@@ -402,12 +422,14 @@ def pantalla_captura(cod_finca):
                 for b in bloques:
                     ejecutar(con, """INSERT INTO registros (fecha, persona_id, cod, actividad, ubicacion, area, ceco, rubro,
                                      descripcion, hora_entrada, hora_salida, horas, equipo_1, cantidad, unidad, producto,
-                                     cant_producto, unidad_producto, objetivo, observacion, origen, usuario, creado_en)
-                                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PC',?,?)""",
+                                     cant_producto, unidad_producto, objetivo, observacion, origen, usuario, creado_en,
+                                     equipo_2, producto_2, cant_producto_2, unidad_producto_2)
+                                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PC',?,?,?,?,?,?)""",
                              [nativo(v) for v in (fecha.isoformat(), pid, b["cod"], b["actividad"], b["ubicacion"],
                               b["area"], b["ceco"], b["rubro"], b["descripcion"], b["hora_entrada"], b["hora_salida"],
                               b["horas"], b["equipo_1"], b["cantidad"], b["unidad"], b["producto"], b["cant_producto"],
-                              b["unidad_producto"], b["objetivo"], b["observacion"], st.session_state["usuario"], ahora)])
+                              b["unidad_producto"], b["objetivo"], b["observacion"], st.session_state["usuario"], ahora,
+                              b.get("equipo_2"), b.get("producto_2"), b.get("cant_producto_2"), b.get("unidad_producto_2"))])
                 ejecutar(con, "INSERT OR REPLACE INTO alimentacion_dia (fecha, persona_id, comidas) VALUES (?,?,?)",
                          (fecha.isoformat(), pid, int(comidas or 0)))
                 st.session_state["bloques"] = []
@@ -420,7 +442,10 @@ def pantalla_captura(cod_finca):
     with st.expander(f"Registros guardados el {fecha:%d/%m/%Y}", expanded=False):
         del_dia = leer_sql(con, """SELECT r.registro_id, p.nombre AS persona, r.hora_entrada || '–' || r.hora_salida AS horario,
                                           r.ubicacion, r.cod || '-' || r.actividad AS actividad, r.horas, r.cantidad,
-                                          r.producto, r.cant_producto, r.objetivo, r.ceco, r.rubro
+                                          TRIM(COALESCE(r.equipo_1, '') || CASE WHEN r.equipo_2 IS NOT NULL
+                                               THEN ' + ' || r.equipo_2 ELSE '' END) AS equipos,
+                                          r.producto, r.cant_producto, r.producto_2, r.cant_producto_2,
+                                          r.objetivo, r.ceco, r.rubro
                                    FROM registros r JOIN personal p ON p.persona_id = r.persona_id
                                    WHERE r.fecha = ? ORDER BY p.nombre, r.hora_entrada""", (fecha.isoformat(),))
         if del_dia.empty:
@@ -602,7 +627,8 @@ def pantalla_compras(cod_finca):
     st.markdown("##### Existencias (compras − consumos registrados en campo)")
     exist = leer_sql(con, """SELECT p.producto, p.unidad,
             COALESCE((SELECT SUM(cantidad) FROM compras c WHERE c.producto = p.producto), 0) AS comprado,
-            COALESCE((SELECT SUM(cant_producto) FROM registros r WHERE r.producto = p.producto), 0) AS consumido
+            COALESCE((SELECT SUM(cant_producto) FROM registros r WHERE r.producto = p.producto), 0)
+            + COALESCE((SELECT SUM(cant_producto_2) FROM registros r WHERE r.producto_2 = p.producto), 0) AS consumido
             FROM productos p ORDER BY p.producto""")
     if not exist.empty:
         exist["existencia"] = exist["comprado"] - exist["consumido"]
@@ -1062,7 +1088,8 @@ def mapa_lotes(con, cod_finca):
     hasta = c3.date_input("Hasta", value=hoy, format="DD/MM/YYYY", key="mapa_hasta")
     satelite = c4.toggle("Fondo satelital", value=False, key="mapa_sat")
     reg = leer_sql(con, """SELECT r.fecha, r.ubicacion, r.cod, r.actividad, r.rubro, r.horas, r.cantidad, r.unidad,
-                                  r.producto, r.cant_producto, r.objetivo, p.nombre AS persona
+                                  r.equipo_1, r.equipo_2, r.producto, r.cant_producto, r.producto_2, r.cant_producto_2,
+                                  r.objetivo, p.nombre AS persona
                            FROM registros r LEFT JOIN personal p ON p.persona_id = r.persona_id
                            WHERE r.fecha >= ? AND r.fecha <= ?""", (desde.isoformat(), hasta.isoformat()))
     colores, valores, leyenda = {}, {}, ""
@@ -1128,7 +1155,8 @@ def mapa_lotes(con, cod_finca):
                                                                            ultima=("fecha", "max"))
             st.dataframe(res_lab.sort_values("ultima", ascending=False), hide_index=True, width="stretch")
             st.dataframe(d.sort_values("fecha", ascending=False)[["fecha", "cod", "actividad", "persona", "horas", "cantidad",
-                                                                   "unidad", "producto", "cant_producto", "objetivo"]],
+                                                                   "unidad", "equipo_1", "producto", "cant_producto", "equipo_2",
+                                                                   "producto_2", "cant_producto_2", "objetivo"]],
                          hide_index=True, width="stretch")
 
 
