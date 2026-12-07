@@ -64,3 +64,5 @@ el servidor del celular. Los usuarios nuevos o con clave cambiada ya quedan list
 - **Cloudflare:** corre `python armar_worker.py` y vuelve a pegar `worker.js`.
 
 Los celulares toman la versión nueva la próxima vez que abren la app con señal.
+
+_Publicada en Netlify: https://agramori-campo.netlify.app_
