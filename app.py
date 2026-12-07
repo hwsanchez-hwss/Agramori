@@ -936,10 +936,10 @@ def plan_muestreo(con, lotes, pct_finca=None, ajustes=None):
 
 
 def tarjetas_plan(plan):
-    html = ["<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:.45rem;margin:.1rem 0 .5rem'>"]
+    html = ["<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:.6rem;margin:.1rem 0 .4rem'>"]
     for r in plan.itertuples():
         c = COLOR_SEM.get(r.Semáforo, "#9E9E9E")
-        html.append(f"<div style='border:1px solid #E3E8EF;border-left:5px solid {c};border-radius:10px;padding:.35rem .6rem;background:#fff'>"
+        html.append(f"<div style='border:1px solid #E3E8EF;border-left:5px solid {c};border-radius:10px;padding:.55rem .75rem;background:#fff;line-height:1.45'>"
                     f"<div style='display:flex;justify-content:space-between;align-items:baseline'><b style='color:#1F3A5F'>{r.Lote}</b>"
                     f"<span style='font-size:1.45rem;font-weight:800;color:#1C2430'>{r._5}</span></div>"
                     f"<div style='font-size:.74rem;color:#6B7685'>{r.Plantas:,} plantas × {r._3 * 100:g} % · árboles a muestrear".replace(",", ".")
@@ -1048,10 +1048,10 @@ def cit_tablero(con, cod_finca, lotes):
 def cit_nueva_visita(con, cod_finca, lotes):
     v = st.session_state.get("v_cit", 0)
     st.markdown("<div style='font-size:.78rem;font-weight:700;letter-spacing:.06em;color:#1F3A5F;text-transform:uppercase'>"
-                "Plan de muestreo · árboles a muestrear por lote (plantas × % de muestreo, hacia arriba)</div><div style='height:.35rem'></div>", unsafe_allow_html=True)
+                "Plan de muestreo · árboles a muestrear por lote (plantas × % de muestreo, hacia arriba)</div><div style='height:.5rem'></div>", unsafe_allow_html=True)
     tarjetas_plan(plan_muestreo(con, lotes))
     st.markdown("<div style='font-size:.78rem;font-weight:700;letter-spacing:.06em;color:#1F3A5F;"
-                "text-transform:uppercase;margin-top:.3rem'>Formulario de monitoreo de plagas · una fila por árbol muestreado</div>",
+                "text-transform:uppercase;margin:1.1rem 0 .55rem;padding-top:.8rem;border-top:1px dashed #DDE4EE'>Formulario de monitoreo de plagas · una fila por árbol muestreado</div>",
                 unsafe_allow_html=True)
     c1, c2, c3, c4 = st.columns(4)
     lote = c1.selectbox("Lote", lotes["ubicacion"].tolist(), index=0, key=f"cit_lote_{v}")
@@ -1064,15 +1064,16 @@ def cit_nueva_visita(con, cod_finca, lotes):
                        if base["pct_muestreo"] in OPCIONES_MUESTREO else 4, format_func=lambda x: f"{x * 100:g}%",
                        key=f"cit_pct_{v}")
     personal = leer_sql(con, "SELECT nombre FROM personal WHERE activo = 1 ORDER BY nombre")["nombre"].tolist()
-    monitor = c4.selectbox("Monitor", personal, index=None, key=f"cit_mon_{v}") if personal else \
+    monitor = c4.selectbox("Monitor", personal, index=None, placeholder="Escoge quién monitoreó", key=f"cit_mon_{v}") if personal else \
         c4.text_input("Monitor", key=f"cit_mon_{v}").upper()
     p = parametros_lote(con, lote, pct)
     meta = math.ceil(p["arboles_lote"] * pct - 1e-9) if p["arboles_lote"] else 20
-    st.markdown(f"<div style='background:#EEF3F9;border-radius:10px;padding:.4rem .8rem;font-size:.9rem'>"
+    st.markdown(f"<div style='background:#EEF3F9;border-radius:10px;padding:.7rem 1rem;font-size:.92rem;margin:.6rem 0 .5rem'>"
                 f"{lote}: {p['arboles_lote']:,} plantas × {pct * 100:g} % = <b style='font-size:1.2rem;color:#1F3A5F'>{meta} árboles a muestrear</b>"
                 f"<span style='color:#6B7685'> · frutos por árbol {p['frutos_por_arbol']:g} · factor lupa {p['factor_lupa']:g}</span></div>".replace(",", "."),
                 unsafe_allow_html=True)
-    st.markdown("Ácaros: **AB** = blanco, **AT** = tostador, contados por tamaño de fruto. Marca las casillas con presencia.")
+    st.markdown("<div style='font-size:.85rem;color:#5E6B7A;margin:.2rem 0 .6rem'>Ácaros: <b>AB</b> = blanco, <b>AT</b> = tostador, "
+                "contados por tamaño de fruto. Marca las casillas con presencia.</div>", unsafe_allow_html=True)
     plantilla = pd.DataFrame({"numero_arbol": range(1, meta + 1)})
     for c in CONTEOS:
         plantilla[c] = 0
