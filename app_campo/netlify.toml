@@ -1,0 +1,24 @@
+# AGRAMORI Campo en Netlify. En Netlify: Base directory = app_campo (lo demás sale de aquí).
+[build]
+  command = "node construir.mjs"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+# La app y su service worker siempre frescos (los celulares toman la versión nueva al abrir con señal)
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache"

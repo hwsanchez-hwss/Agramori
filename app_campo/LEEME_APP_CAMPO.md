@@ -9,35 +9,48 @@ App que se instala desde el navegador del celular y funciona **sin señal**:
 Todo se guarda primero en el celular y se envía solo cuando hay señal. En AGRAMORI (PC) aparece en
 Captura de Campo, Monitoreo Cítricos y **Mapa → Monitoreo en campo**.
 
-## Archivos
+## Publicarla en Netlify (recomendado: se actualiza sola con cada cambio en GitHub)
 
-| Archivo | Para qué |
-|---|---|
-| `worker.js` | **El que se pega en Cloudflare.** Trae adentro el servidor y la app. |
-| `servidor.js` | Código del servidor (ingreso, listas, recibir datos). |
-| `publico/` | La app del celular (index.html, sw.js, manifiesto, íconos). |
-| `armar_worker.py` | Vuelve a armar `worker.js` después de cambiar `servidor.js` o `publico/`. |
-
-## Publicarla en Cloudflare (una sola vez)
-
-1. Entra a **dash.cloudflare.com → Workers & Pages → Create → Create Worker**.
-   Nombre: `agramori-campo` → **Deploy**.
-2. **Edit code** → borra todo → pega el contenido de `worker.js` → **Deploy**.
-3. **Settings → Variables and Secrets → Add**. Copia los valores de los Secrets de AGRAMORI en Streamlit
-   (`[control]`, `[catalogo]`, `[fincas.F01]`). Las URL como *Text*; los tokens y la frase como *Secret*:
+1. Entra a **app.netlify.com → Add new site → Import an existing project → GitHub** y escoge el
+   repositorio **Agramori** (si no aparece, dale *Configure the Netlify app on GitHub* y autoriza Agramori).
+2. En la configuración de la publicación escribe solo esto:
+   - **Base directory:** `app_campo`
+   - Lo demás (Build command, Publish directory, Functions) lo toma solo de `app_campo/netlify.toml`.
+3. **Site configuration → Environment variables → Add a variable** (una por una). Los valores son los
+   mismos de los Secrets de AGRAMORI en Streamlit (`[control]`, `[catalogo]`, `[fincas.F01]`):
 
    | Variable | Valor |
    |---|---|
    | `CONTROL_URL` | url de `[control]` |
-   | `CONTROL_TOKEN` | token de `[control]` (Secret) |
+   | `CONTROL_TOKEN` | token de `[control]` (marca *Contains secret values*) |
    | `CATALOGO_URL` | url de `[catalogo]` |
-   | `CATALOGO_TOKEN` | token de `[catalogo]` (Secret) |
+   | `CATALOGO_TOKEN` | token de `[catalogo]` (secreto) |
    | `FINCA_F01_URL` | url de `[fincas.F01]` |
-   | `FINCA_F01_TOKEN` | token de `[fincas.F01]` (Secret) |
-   | `SESSION_SECRET` | una frase larga inventada (Secret) |
+   | `FINCA_F01_TOKEN` | token de `[fincas.F01]` (secreto) |
+   | `SESSION_SECRET` | una frase larga inventada (secreto) |
 
    Cada finca nueva: agrega `FINCA_F02_URL` y `FINCA_F02_TOKEN`, y así.
-4. Abre `https://agramori-campo.<tu-cuenta>.workers.dev/api/estado`: debe decir `"listo": true`.
+4. **Deploys → Trigger deploy → Deploy site** (las variables solo se leen al publicar).
+5. Ponle nombre: **Site configuration → Change site name** → `agramori-campo`.
+6. Abre `https://agramori-campo.netlify.app/api/estado`: debe decir `"listo": true`.
+
+Cada vez que se sube un cambio a GitHub, Netlify publica la versión nueva solo.
+
+## Archivos
+
+| Archivo | Para qué |
+|---|---|
+| `servidor.js` | Código del servidor (ingreso, listas, recibir datos). |
+| `publico/` | La app del celular (index.html, sw.js, manifiesto, íconos, logo). |
+| `netlify.toml`, `construir.mjs`, `netlify/functions/api.mjs` | Publicación en Netlify. |
+| `worker.js`, `armar_worker.py` | Alternativa: publicación en Cloudflare (un solo archivo para pegar). |
+
+## Alternativa: Cloudflare
+
+1. **dash.cloudflare.com → Workers & Pages → Create Worker** `agramori-campo` → **Deploy**.
+2. **Edit code** → pega `worker.js` → **Deploy**.
+3. **Settings → Variables and Secrets:** las mismas variables de la tabla de arriba.
+4. Abre `https://agramori-campo.<tu-cuenta>.workers.dev/api/estado`.
 
 ## Usuarios
 
@@ -47,5 +60,7 @@ el servidor del celular. Los usuarios nuevos o con clave cambiada ya quedan list
 
 ## Actualizar la app
 
-Cambia `servidor.js` o `publico/`, corre `python armar_worker.py` y vuelve a pegar `worker.js` en
-Cloudflare. Los celulares toman la versión nueva la próxima vez que abren la app con señal.
+- **Netlify:** basta subir los cambios a GitHub; se publica solo.
+- **Cloudflare:** corre `python armar_worker.py` y vuelve a pegar `worker.js`.
+
+Los celulares toman la versión nueva la próxima vez que abren la app con señal.

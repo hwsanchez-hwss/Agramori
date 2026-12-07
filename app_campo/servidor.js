@@ -1,5 +1,5 @@
 /*
- * AGRAMORI CAMPO — "portero" de la app del celular (Cloudflare Worker)
+ * AGRAMORI CAMPO — "portero" de la app del celular (Netlify o Cloudflare)
  * ----------------------------------------------------------------------
  * Qué hace:
  *   1. Publica la app del celular (se instala desde el navegador y funciona sin señal).
@@ -11,7 +11,8 @@
  *
  * Los tokens de Turso NUNCA salen de aquí: viven en las variables secretas del Worker.
  *
- * Variables que hay que configurar en Cloudflare (Configuración → Variables y secretos):
+ * Variables que hay que configurar (Netlify: Site configuration → Environment variables;
+ * Cloudflare: Settings → Variables and Secrets):
  *   CONTROL_URL,  CONTROL_TOKEN      → base "agramori" (usuarios y fincas)
  *   CATALOGO_URL, CATALOGO_TOKEN     → base "agramori-catalogo"
  *   FINCA_F01_URL, FINCA_F01_TOKEN   → base de la finca F01 (una pareja por finca: F02, F03...)
@@ -36,15 +37,20 @@ const PARAMETROS = {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    try {
-      if (url.pathname.startsWith("/api/")) return await api(request, env, url);
-      return servirArchivo(url.pathname);
-    } catch (e) {
-      const status = e.status || 500;
-      return json({ ok: false, error: e.publico || "Error interno del servidor", detalle: status === 500 ? String(e.message || e) : undefined }, status);
-    }
+    if (url.pathname.startsWith("/api/")) return manejarApi(request, env);
+    return servirArchivo(url.pathname);
   },
 };
+
+// Entrada de los datos (/api/...). La usa Cloudflare (arriba) y también Netlify (netlify/functions/api.mjs).
+export async function manejarApi(request, env) {
+  try {
+    return await api(request, env, new URL(request.url));
+  } catch (e) {
+    const status = e.status || 500;
+    return json({ ok: false, error: e.publico || "Error interno del servidor", detalle: status === 500 ? String(e.message || e) : undefined }, status);
+  }
+}
 
 function servirArchivo(ruta) {
   if (ruta === "/" || ruta === "/index.html") ruta = "/index.html";
